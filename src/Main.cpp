@@ -39,14 +39,14 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
     StylePicker styles{prompt};
     juce::Label presetLabel;
     juce::TextButton advanced{"Advanced"};
-    jam::GenerationSettings generation, generationAtStart;
+    jam::GenerationSettings generation, sessionGeneration;
     juce::File settingsFile=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
         .getChildFile("AI Jam").getChildFile("settings.xml");
     juce::Slider wet,dry,offset;
     std::unique_ptr<juce::FileChooser> chooser;
     bool attached=false,active=false,stopPending=false,releasing=false,wasLive=false;
     std::atomic<bool> deviceChanged{false};
-    juce::String deviceAtStart, modelAtStart, roleAtStart, stopReason;
+    juce::String deviceAtStart, modelAtStart, sessionRole, stopReason;
     int hardwareSamples=0, leadSamples=0, deviceRate=jam::rate;
     static juce::String describeDevice(juce::AudioIODevice* d) {
         if(!d)return {};
@@ -78,16 +78,32 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
     void updateModelSummary() { modelSummary.setText(validModel()?juce::File(model.getText()).getFileName():"No model selected - open Audio & model",juce::dontSendNotification); }
     juce::String roleToken() const { return role.token(); }
     void conditionsChanged() { styles.syncPrompt();markDirty(); }
+    bool canEditLiveControls() const noexcept {
+        return !releasing&&!stopPending&&(!active||(!engine.finished.load()&&!deviceChanged.load()));
+    }
+    void partsChanged() {
+        if(!canEditLiveControls())return;
+        if(active){engine.updateLiveControls(role.bits(),generation);sessionRole=roleToken();}
+        conditionsChanged();
+    }
     void openAdvanced() {
-        if(active||releasing)return;
+        if(!canEditLiveControls())return;
         auto panel=std::make_unique<GenerationPanel>(generation,[safe=juce::Component::SafePointer<MainComponent>(this)](jam::GenerationSettings g){
-            if(safe&&!safe->active&&!safe->releasing){safe->generation=g;safe->markDirty();}
+            if(!safe||!safe->canEditLiveControls())return;
+            if(safe->active){
+                if(g.inputSensitivity!=safe->generation.inputSensitivity)
+                    safe->engine.setInputSensitivity(g.inputSensitivity);
+                if(g.units!=safe->generation.units)
+                    safe->engine.updateLiveControls(safe->role.bits(),g);
+                safe->sessionGeneration=g;
+            }
+            safe->generation=g;safe->markDirty();
         });
         juce::CallOutBox::launchAsynchronously(std::move(panel),advanced.getBounds(),this);
     }
     void copyDiagnostics() {
         juce::String report="AI Jam 0.1.0\nDevice: "+deviceAtStart+"\nModel: "+modelAtStart+
-            "\nRole: "+roleAtStart+"\n"+generationSummary(generationAtStart)+"\nStatus: "+(active?state.getText():lastSessionStatus)+"\nDriver I/O: "+juce::String(hardwareSamples/(deviceRate/1000.0),1)+
+            "\nRequested role: "+sessionRole+"\n"+generationSummary(sessionGeneration)+"\nStatus: "+(active?state.getText():lastSessionStatus)+"\nDriver I/O: "+juce::String(hardwareSamples/(deviceRate/1000.0),1)+
             " ms; SRC delay: "+juce::String(jam::conversionDelay(deviceRate)/(deviceRate/1000.0),2)+" ms; scheduled lead: "+juce::String(leadSamples/(deviceRate/1000.0),1)+" ms\n"+computeText()+"\n"+healthText()+"\n"+meterText()+
             "\nModel loads: "+juce::String(static_cast<int>(engine.modelLoads.load()))+"; model retained: "+(engine.retained.load()?"yes":"no")+"\nProcessed blocks: "+juce::String(static_cast<juce::int64>(engine.processed.load()))+
             "; >40 ms: "+juce::String(static_cast<juce::int64>(engine.slow.load()));
@@ -148,7 +164,10 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
     void slider(juce::Slider& s,double lo,double hi,double step,double value) {
         s.setRange(lo,hi,step);s.setValue(value);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,70,24);addAndMakeVisible(s);
     }
-    void setConfigEnabled(bool e) { for(auto* c:std::initializer_list<juce::Component*>{&model,&browse,&prompt,&role,&offset,&selector,&styles,&advanced})c->setEnabled(e); }
+    void setConfigEnabled(bool e,bool liveControls=false) {
+        for(auto* c:std::initializer_list<juce::Component*>{&model,&browse,&prompt,&offset,&selector,&styles})c->setEnabled(e);
+        role.setEnabled(e||liveControls);advanced.setEnabled(e||liveControls);
+    }
     void detach() {
         if(attached){devices.removeAudioCallback(this);attached=false;}
         recorder.stop();
@@ -196,7 +215,7 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         }
         updateRecordingUI(true);
     }
-    void requestStop(juce::String reason={}) { stopReason=reason;detach();engine.stop();stopPending=true;start.setEnabled(false);start.setButtonText("Stopping...");state.setText("Stopping session...",juce::dontSendNotification); }
+    void requestStop(juce::String reason={}) { stopReason=reason;detach();engine.stop();stopPending=true;setConfigEnabled(false);start.setEnabled(false);start.setButtonText("Stopping...");state.setText("Stopping session...",juce::dontSendNotification); }
     void startOrStop() {
         if(releasing)return;
         if(active){ requestStop();return; }
@@ -211,9 +230,9 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         const int lead=hz*240/1000-hw-jam::conversionDelay(hz)+static_cast<int>(std::lround(offset.getValue()*hz/1000.0));
         if(lead<=jam::deviceChunk(hz)){state.setText("Audio latency too high for the selected offset.",juce::dontSendNotification);return;}
         deviceAtStart=describeDevice(d);modelAtStart=juce::File(model.getText()).getFileName();
-        roleAtStart=roleToken();generationAtStart=generation;hardwareSamples=hw;leadSamples=lead;deviceRate=hz;stopReason.clear();lastSessionStatus.clear();
+        sessionRole=roleToken();sessionGeneration=generation;hardwareSamples=hw;leadSamples=lead;deviceRate=hz;stopReason.clear();lastSessionStatus.clear();
         if(dirty || audioState()!=savedAudioXml)saveSettings();
-        deviceChanged=false;setConfigEnabled(false);active=true;stopPending=false;start.setButtonText("Cancel");
+        deviceChanged=false;setConfigEnabled(false,true);active=true;stopPending=false;start.setButtonText("Cancel");
         if(page==Page::setup)showPage(Page::performance);
         startTimerHz(10);
         try{engine.start({model.getText().toStdString(),prompt.getText().toStdString(),roleToken().toStdString(),lead,hz,generation});}
@@ -268,7 +287,7 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         } else if(page==Page::diagnostics) {
             timing.setText(computeText(),juce::dontSendNotification);
             health.setText(healthText(),juce::dontSendNotification);
-            detail.setText("Last session device: "+deviceAtStart+"\nModel: "+modelAtStart+"  |  Role: "+roleAtStart+"\n"+meterText()+"\nDriver I/O: "+juce::String(hardwareSamples/(deviceRate/1000.0),2)+" ms  |  SRC: "+juce::String(jam::conversionDelay(deviceRate)/(deviceRate/1000.0),2)+" ms\nScheduled lead: "+juce::String(leadSamples/(deviceRate/1000.0),2)+" ms (240 ms content lead before compensation)\nModel loads: "+juce::String(static_cast<int>(engine.modelLoads.load()))+"  |  Blocks: "+juce::String(static_cast<juce::int64>(engine.processed.load()))+"  |  >40 ms: "+juce::String(static_cast<juce::int64>(engine.slow.load())),juce::dontSendNotification);
+            detail.setText("Last session device: "+deviceAtStart+"\nModel: "+modelAtStart+"  |  Requested role: "+sessionRole+"\n"+meterText()+"\nDriver I/O: "+juce::String(hardwareSamples/(deviceRate/1000.0),2)+" ms  |  SRC: "+juce::String(jam::conversionDelay(deviceRate)/(deviceRate/1000.0),2)+" ms\nScheduled lead: "+juce::String(leadSamples/(deviceRate/1000.0),2)+" ms (240 ms content lead before compensation)\nModel loads: "+juce::String(static_cast<int>(engine.modelLoads.load()))+"  |  Blocks: "+juce::String(static_cast<juce::int64>(engine.processed.load()))+"  |  >40 ms: "+juce::String(static_cast<juce::int64>(engine.slow.load())),juce::dontSendNotification);
         }
         wasLive=live;
     }
@@ -306,7 +325,7 @@ public:
         slider(wet,0,1,0.01,0.8);slider(dry,0,1,0.01,0);slider(offset,-80,80,1,0);
         wet.setNumDecimalPlacesToDisplay(2);dry.setNumDecimalPlacesToDisplay(2);
         wet.onValueChange=[this]{engine.wet=static_cast<float>(wet.getValue());markDirty();};dry.onValueChange=[this]{engine.dry=static_cast<float>(dry.getValue());markDirty();};
-        offset.onValueChange=[this]{markDirty();};model.onTextChange=[this]{updateModelSummary();markDirty();};prompt.onTextChange=[this]{conditionsChanged();};role.onChange=[this]{conditionsChanged();};
+        offset.onValueChange=[this]{markDirty();};model.onTextChange=[this]{updateModelSummary();markDirty();};prompt.onTextChange=[this]{conditionsChanged();};role.onChange=[this]{partsChanged();};
         performanceTab.onClick=[this]{showPage(Page::performance);};setupTab.onClick=[this]{showPage(Page::setup);};diagnosticsTab.onClick=[this]{copyDiag.setButtonText("Copy diagnostics");showPage(Page::diagnostics);};
         start.setColour(juce::TextButton::buttonColourId,ui::accent);start.setColour(juce::TextButton::textColourOffId,ui::bg);
         wet.setTextValueSuffix("");dry.setTextValueSuffix("");offset.setTextValueSuffix(" ms");

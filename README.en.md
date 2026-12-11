@@ -38,7 +38,7 @@ Send AI Jamâ€™s output to your monitor or master, keeping it out of the effectâ€
 | **AI level / Dry level** | Set the accompaniment and original input levels independently. |
 | **Timing trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
 
-AI parts and the five generation controls in Advanced can be changed while playing. They condition generation; they do not mute individual stems. Sensitivity can also be adjusted while playing or waiting for input. Stop the session before changing Style prompt or Timing trim.
+AI parts and the five generation controls in Advanced can be changed while playing. They condition generation; they do not mute individual stems. Sensitivity can also be adjusted while playing or waiting for input. Stop the session before changing Style prompt or Timing trim. These controls work the same way in the experimental standalone build from source.
 
 | Control | What it does |
 |---|---|
