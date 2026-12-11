@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(AIJam VERSION 0.5.2 LANGUAGES C CXX)
+project(AIJam VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT WIN32)
@@ -13,7 +13,7 @@ find_file(AUDIOCPP_DLL audiocpp.dll PATHS "${AUDIOCPP_BIN}" NO_DEFAULT_PATH REQU
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.12 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
-juce_add_gui_app(AIJam PRODUCT_NAME "AI Jam" VERSION 0.5.2)
+juce_add_gui_app(AIJam PRODUCT_NAME "AI Jam" VERSION 0.1.0)
 target_sources(AIJam PRIVATE src/Main.cpp)
 target_include_directories(AIJam PRIVATE "${AUDIOCPP_INCLUDE}")
 target_compile_definitions(AIJam PRIVATE AUDIOCPP_USE_DLL JUCE_ASIO=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
@@ -23,7 +23,7 @@ add_custom_command(TARGET AIJam POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_d
 
 # VST3 audio effect. Runtime DLLs are delay-loaded so scanning does not require CUDA.
 juce_add_plugin(AIJamPlugin
-    VERSION 0.5.2
+    VERSION 0.1.0
     COMPANY_NAME "AI Jam"
     BUNDLE_ID org.aijam.plugin
     PLUGIN_MANUFACTURER_CODE AjAm

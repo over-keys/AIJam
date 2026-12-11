@@ -1,6 +1,6 @@
-# Maintainer release checklist (v0.5.2)
+# Maintainer release checklist (v0.1.0)
 
-The source tree is ready for review, not yet a published release. Do not publish candidate binaries until all gates below are completed.
+Use this checklist to review sources and validate candidate binaries. Binary distribution requires the license and test gates below, including when a source-only release already exists.
 
 ## 1. Source repository
 
@@ -10,7 +10,7 @@ Review source and license ownership; this preparation uses AGPL-3.0-only for AI 
 git init -b main
 git add .
 git diff --cached --stat
-git commit -m "Prepare AI Jam v0.5.2 public preview"
+git commit -m "Prepare AI Jam v0.1.0 public preview"
 git remote add origin https://github.com/over-keys/AIJam.git
 git push -u origin main
 ```
@@ -39,4 +39,4 @@ Test the **extracted ZIPs** on a machine with current NVIDIA driver and VC++ red
 
 ## 5. Publish the approved VST3 binary
 
-Once license and test gates are signed off, retain the exact reviewed source commit and complete corresponding source. Remove CANDIDATE from the filenames only after the checks, regenerate SHA-256 for the final filenames and attach the VST3 ZIP, checksums and required source/license materials to a **draft prerelease** on GitHub. Tag the reviewed commit `v0.5.2`. Review the draft from a clean account before publishing. Each asset must be under 2 GiB ([GitHub Releases limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)). The initial packages are unsigned; disclose that clearly. Do not ask users to disable security protections. State supported/untested GPUs, required driver and known issues. GitHub release creation/upload remains a maintainer action; this ZIP does not automatically create or publish a repository or release.
+Once license and test gates are signed off, retain the exact reviewed source commit and complete corresponding source. Remove CANDIDATE from the filenames only after the checks, regenerate SHA-256 for the final filenames and attach the VST3 ZIP, checksums and required source/license materials to a **draft prerelease** on GitHub. Tag the reviewed commit `v0.1.0`. Review the draft from a clean account before publishing. Each asset must be under 2 GiB ([GitHub Releases limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)). The initial packages are unsigned; disclose that clearly. Do not ask users to disable security protections. State supported/untested GPUs, required driver and known issues. GitHub release creation/upload remains a maintainer action; this ZIP does not automatically create or publish a repository or release.

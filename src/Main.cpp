@@ -86,7 +86,7 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         juce::CallOutBox::launchAsynchronously(std::move(panel),advanced.getBounds(),this);
     }
     void copyDiagnostics() {
-        juce::String report="AI Jam 0.5.2\nDevice: "+deviceAtStart+"\nModel: "+modelAtStart+
+        juce::String report="AI Jam 0.1.0\nDevice: "+deviceAtStart+"\nModel: "+modelAtStart+
             "\nRole: "+roleAtStart+"\n"+generationSummary(generationAtStart)+"\nStatus: "+(active?state.getText():lastSessionStatus)+"\nDriver I/O: "+juce::String(hardwareSamples/(deviceRate/1000.0),1)+
             " ms; SRC delay: "+juce::String(jam::conversionDelay(deviceRate)/(deviceRate/1000.0),2)+" ms; scheduled lead: "+juce::String(leadSamples/(deviceRate/1000.0),1)+" ms\n"+computeText()+"\n"+healthText()+"\n"+meterText()+
             "\nModel loads: "+juce::String(static_cast<int>(engine.modelLoads.load()))+"; model retained: "+(engine.retained.load()?"yes":"no")+"\nProcessed blocks: "+juce::String(static_cast<juce::int64>(engine.processed.load()))+
@@ -383,7 +383,7 @@ class App final : public juce::JUCEApplication {
     std::unique_ptr<Window> window;
 public:
     const juce::String getApplicationName() override{return "AI Jam";}
-    const juce::String getApplicationVersion() override{return "0.5.2";}
+    const juce::String getApplicationVersion() override{return "0.1.0";}
     bool moreThanOneInstanceAllowed() override{return false;}
     void anotherInstanceStarted(const juce::String&) override{if(window)window->toFront(true);}
     void initialise(const juce::String&) override{window=std::make_unique<Window>();}

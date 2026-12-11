@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$version = '0.5.2'
+$version = '0.1.0'
 $arch = '75-real;86-real;89-real;120-real'
 $engineBuild = 'build-engine-public'
 $appBuild = 'build-app-public'

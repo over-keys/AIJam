@@ -1,4 +1,4 @@
-# Overlay v0.5.2 files onto the existing successful project, then run this script.
+# Overlay v0.1.0 files onto the existing successful project, then run this script.
 # Reuses the existing build-app CMake cache, JUCE checkout, and built audio.cpp DLLs.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -7,4 +7,4 @@ if (!(Test-Path '.\build-app\CMakeCache.txt')) {
 }
 & cmake --build .\build-app --config Release --target AIJam --parallel
 if ($LASTEXITCODE -ne 0) { throw "Application build failed ($LASTEXITCODE)" }
-Write-Host 'Built AI Jam v0.5.2. Launch the Release executable in build-app/AIJam_artefacts.'
+Write-Host 'Built AI Jam v0.1.0. Launch the Release executable in build-app/AIJam_artefacts.'

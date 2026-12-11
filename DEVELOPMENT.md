@@ -85,6 +85,6 @@ v0.3 WindowsビルドとRTX 5070/MOTUによる実機テスト、モデル保持�
 
 - Standalone and VST3 volume controls display two decimal places; VST3 now uses the same 0.01 step as Standalone. Range, defaults, gain smoothing and audio timing are unchanged.
 
-## v0.5.2 — AI level default
+## AI level default
 
 - Default AI level is 0.80 in Standalone, VST3 and the shared engine. Existing saved values are retained. No other gain settings or processing changes.
