@@ -34,7 +34,7 @@ class GenerationPanel final : public juce::Component {
     std::function<void(jam::GenerationSettings)> changed;
     void publish(){jam::GenerationSettings g;for(size_t i=0;i<sliders.size();++i)g.set(i,sliders[i].getValue());g.inputSensitivity=jam::normaliseInputSensitivity(sensitivity.getValue());changed(g);}
 public:
-    GenerationPanel(jam::GenerationSettings settings,std::function<void(jam::GenerationSettings)> callback,bool allowSensitivity=true):changed(std::move(callback)) {
+    GenerationPanel(jam::GenerationSettings settings,std::function<void(jam::GenerationSettings)> callback):changed(std::move(callback)) {
         setLookAndFeel(&look);setSize(422,278);
         title.setText("Advanced controls",juce::dontSendNotification);title.setFont(juce::FontOptions(17.f,juce::Font::bold));addAndMakeVisible(title);addAndMakeVisible(reset);
         for(size_t i=0;i<sliders.size();++i) {
@@ -54,11 +54,9 @@ public:
         sensitivity.setDoubleClickReturnValue(true,jam::defaultInputSensitivity);
         sensitivity.setTooltip("Higher values detect quieter input. Default: 50.");
         sensitivity.onValueChange=[this]{publish();};addAndMakeVisible(sensitivity);
-        sensitivity.setEnabled(allowSensitivity);sensitivityLabel.setEnabled(allowSensitivity);
-        if(!allowSensitivity)sensitivity.setTooltip("Stop the session to change input sensitivity.");
         reset.onClick=[this]{
             for(size_t i=0;i<sliders.size();++i)sliders[i].setValue(jam::GenerationSettings{}.value(i),juce::dontSendNotification);
-            if(sensitivity.isEnabled())sensitivity.setValue(jam::defaultInputSensitivity,juce::dontSendNotification);
+            sensitivity.setValue(jam::defaultInputSensitivity,juce::dontSendNotification);
             publish();
         };
     }

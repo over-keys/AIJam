@@ -55,14 +55,36 @@ int main(){
         assert(e.playing&&e.processed==processed+12&&e.gapEvents==0&&e.late==0&&e.clipped==0);
         e.stop();waitFor([&]{return e.finished.load();});assert(e.modelLoads==1);
     }
-    jam::Config sensitive{"model","jazz","drums"};sensitive.generation.inputSensitivity=100;
-    e.start(sensitive);waitFor([&]{return e.ready.load();});
-    std::array<float,jam::chunk> quietInput{},left{},right{};
-    quietInput.fill(0.0005f);
-    const float* inputs[]={quietInput.data(),quietInput.data()};float* outputs[]={left.data(),right.data()};
-    e.process(inputs,2,outputs,2,jam::chunk);waitFor([&]{return e.consumed.load()>0;});
-    assert(e.playing&&mockRole=="drums");
-    assert(mockOptions.count("input_sensitivity")==0);
-    e.stop();waitFor([&]{return e.finished.load();});
-    std::cout<<"PASS: sensitivity, silence, onset, short break, fade, automatic reset/restart, unchanged scheduling, role, model reuse, both rates\n";
+    // Change only sensitivity during waiting, playback and a fade at both rates.
+    // The same quiet input is below the default threshold, but above sensitivity 100.
+    for(int hz:{48000,44100}){
+        jam::Config sensitive{"model","jazz","drums",hz*240/1000,hz};
+        e.start(sensitive);waitFor([&]{return e.ready.load();});
+        const int starts=mockStarts,resets=mockResets,updates=mockUpdates;
+        std::array<float,jam::chunk> quietInput{},left{},right{};
+        quietInput.fill(0.0005f);
+        const float* inputs[]={quietInput.data(),quietInput.data()};float* outputs[]={left.data(),right.data()};
+        auto feed=[&]{
+            const auto target=e.consumed.load()+1;
+            e.process(inputs,2,outputs,2,jam::deviceChunk(hz));
+            waitFor([&]{return e.consumed.load()>=target;});
+        };
+        feed();assert(!e.playing&&e.processed==0);
+        e.setInputSensitivity(100);feed();
+        assert(e.playing&&mockRole=="drums");
+        e.setInputSensitivity(0);
+        for(int i=0;i<jam::InputGate::holdBlocks+2;++i){feed();assert(e.playing);}
+        // Restore detection during the fade: cancel the impending automatic reset.
+        e.setInputSensitivity(100);feed();feed();
+        assert(e.playing&&mockStarts==starts&&mockResets==resets);
+        e.setInputSensitivity(0);
+        for(int i=0;i<jam::InputGate::holdBlocks+jam::InputGate::fadeBlocks;++i)feed();
+        assert(!e.playing&&mockStarts==starts+1&&mockResets==resets+1);
+        feed();assert(!e.playing);
+        e.setInputSensitivity(100);feed();feed();
+        assert(e.playing&&mockStarts==starts+1&&mockUpdates==updates&&e.modelLoads==1);
+        assert(mockOptions.count("input_sensitivity")==0&&e.gapEvents==0&&e.late==0);
+        e.stop();waitFor([&]{return e.finished.load();});
+    }
+    std::cout<<"PASS: live sensitivity, silence, onset, short break, fade recovery, automatic reset/restart, unchanged scheduling, role, model reuse, both rates\n";
 }

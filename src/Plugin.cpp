@@ -38,8 +38,8 @@ public:
     void setSettings(Settings s){
         std::lock_guard<std::mutex> l(stateMutex);
         if(runtime.armed()){
-            // Sensitivity belongs to the audio-thread gate and stays stop-only.
-            s.generation.inputSensitivity=settings.generation.inputSensitivity;
+            if(s.generation.inputSensitivity!=settings.generation.inputSensitivity)
+                runtime.engine.setInputSensitivity(s.generation.inputSensitivity);
             if(s.parts!=settings.parts||s.generation.units!=settings.generation.units)
                 runtime.engine.updateLiveControls(s.parts,s.generation);
         }
@@ -112,10 +112,9 @@ class Editor final:public juce::AudioProcessorEditor,private juce::Timer {
         if(!armed&&!p.runtime.engine.finished.load())return;
         auto panel=std::make_unique<GenerationPanel>(generation,[safe=juce::Component::SafePointer<Editor>(this)](jam::GenerationSettings g){
             if(safe&&(safe->p.runtime.armed()||safe->p.runtime.engine.finished.load())&&safe->seen==safe->p.revision()){
-                if(safe->p.runtime.armed())g.inputSensitivity=safe->generation.inputSensitivity;
                 safe->generation=g;safe->store();
             }
-        },!armed);
+        });
         juce::CallOutBox::launchAsynchronously(std::move(panel),advanced.getBounds(),this);
     }
     juce::String diagnostic()const{auto& e=p.runtime.engine;return "Compute avg / P95 / peak: "+juce::String(e.meanMs.load(),1)+" / "+juce::String(e.p95Ms.load(),1)+" / "+juce::String(e.peakMs.load(),1)+" ms\nGaps: "+juce::String((juce::int64)e.gapEvents.load())+"  |  Late: "+juce::String((juce::int64)e.late.load())+" samples  |  Queue: "+juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load())+"\nWet clips: "+juce::String((juce::int64)e.clipped.load())+"  |  Model loads: "+juce::String((int)e.modelLoads.load());}

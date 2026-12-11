@@ -288,6 +288,8 @@ public:
         releaseRequested=true; commandReady.notify_one();
         return true;
     }
+    // Non-audio caller: update the gate threshold without touching its audio-thread state.
+    void setInputSensitivity(int sensitivity) noexcept { inputGate.setSensitivity(sensitivity); }
     // Non-audio callers only; the worker applies the newest complete snapshot.
     void updateLiveControls(unsigned parts,const GenerationSettings& generation) {
         std::lock_guard<std::mutex> lock(commandMutex);
