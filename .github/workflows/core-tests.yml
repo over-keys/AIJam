@@ -12,3 +12,28 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile and run portable tests
         run: bash scripts/test-core.sh
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: 8.0.12
+          path: deps/juce
+          sparse-checkout: modules
+      - uses: actions/checkout@v4
+        with:
+          repository: 0xShug0/audio.cpp
+          ref: df0646611218c71a6684fceaf0e8408b7d46deb4
+          path: deps/audio.cpp
+          sparse-checkout: |
+            include
+            src
+      - name: Check engine patches, Windows front ends and core tests without CUDA
+        shell: cmd
+        run: |
+          for %%p in (audio.cpp-mrt3-live-events-only audio.cpp-mrt3-live-controls audio.cpp-utf8-model) do git -C deps/audio.cpp apply "../../patches/%%p.patch" || exit /b 1
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          call scripts\test-windows.cmd deps\juce deps\audio.cpp

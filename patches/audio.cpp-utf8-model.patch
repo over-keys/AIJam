@@ -1,0 +1,238 @@
+diff --git a/include/audiocpp.h b/include/audiocpp.h
+index 615b7d9..8bd4a31 100644
+--- a/include/audiocpp.h
++++ b/include/audiocpp.h
+@@ -198,4 +198,10 @@ AUDIOCPP_API audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
+                                                   const audiocpp_options * options,
+                                                   audiocpp_model ** out_model);
++/* AI Jam extension. Accept UTF-8 paths independently of the host code page. */
++AUDIOCPP_API audiocpp_status audiocpp_model_load_utf8(audiocpp_registry * registry,
++                                                  const char * model_path,
++                                                  const audiocpp_model_config * config,
++                                                  const audiocpp_options * options,
++                                                  audiocpp_model ** out_model);
+ AUDIOCPP_API void            audiocpp_model_free(audiocpp_model * model);
+
+diff --git a/src/capi/audiocpp.cpp b/src/capi/audiocpp.cpp
+index d0cf7f2..0909820 100644
+--- a/src/capi/audiocpp.cpp
++++ b/src/capi/audiocpp.cpp
+@@ -535,9 +535,9 @@ audiocpp_status audiocpp_registry_family(const audiocpp_registry * registry, siz
+ /* ------------------------------------------------------------------ */
+
+-audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
++static audiocpp_status model_load_impl(audiocpp_registry * registry,
+                                     const char * model_path,
+                                     const audiocpp_model_config * config,
+                                     const audiocpp_options * options,
+-                                    audiocpp_model ** out_model) {
++                                    audiocpp_model ** out_model, bool utf8) {
+     if (registry == nullptr || model_path == nullptr || out_model == nullptr) {
+         return fail(AUDIOCPP_ERR_INVALID_ARGUMENT, "registry, model_path and out_model must be non-null");
+@@ -553,5 +553,5 @@ audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
+         auto handle = std::make_unique<audiocpp_model>();
+         handle->registry = registry->registry;
+-        handle->load_request.model_path = std::filesystem::path(model_path);
++        handle->load_request.model_path = utf8 ? std::filesystem::u8path(model_path) : std::filesystem::path(model_path);
+         if (family_hint != nullptr) {
+             handle->load_request.family_hint = std::string(family_hint);
+@@ -562,5 +562,5 @@ audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
+             if (config->model_spec_override != nullptr) {
+                 handle->load_request.model_spec_override =
+-                    std::filesystem::path(config->model_spec_override);
++                    utf8 ? std::filesystem::u8path(config->model_spec_override) : std::filesystem::path(config->model_spec_override);
+             }
+         }
+@@ -573,4 +573,20 @@ audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
+ }
+
++audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
++                                    const char * model_path,
++                                    const audiocpp_model_config * config,
++                                    const audiocpp_options * options,
++                                    audiocpp_model ** out_model) {
++    return model_load_impl(registry, model_path, config, options, out_model, false);
++}
++
++audiocpp_status audiocpp_model_load_utf8(audiocpp_registry * registry,
++                                    const char * model_path,
++                                    const audiocpp_model_config * config,
++                                    const audiocpp_options * options,
++                                    audiocpp_model ** out_model) {
++    return model_load_impl(registry, model_path, config, options, out_model, true);
++}
++
+ void audiocpp_model_free(audiocpp_model * model) {
+     delete model;
+diff --git a/src/framework/assets/gguf_metadata.cpp b/src/framework/assets/gguf_metadata.cpp
+index f5e1ea6..ae7bab9 100644
+--- a/src/framework/assets/gguf_metadata.cpp
++++ b/src/framework/assets/gguf_metadata.cpp
+@@ -10,12 +10,12 @@ namespace engine::assets {
+
+ GgufMetadata::GgufMetadata(const std::filesystem::path & path)
+-    : path_(path), context_(gguf_init_from_file(path.string().c_str(), {true, nullptr})) {
++    : path_(path), context_(gguf_init_from_file(path.u8string().c_str(), {true, nullptr})) {
+     if (!context_) {
+-        throw std::runtime_error("cannot read GGUF metadata: " + path.string());
++        throw std::runtime_error("cannot read GGUF metadata: " + path.u8string());
+     }
+ }
+
+ void GgufMetadata::fail(const char * key, const char * message) const {
+-    throw std::runtime_error("GGUF field '" + std::string(key) + "' " + message + ": " + path_.string());
++    throw std::runtime_error("GGUF field '" + std::string(key) + "' " + message + ": " + path_.u8string());
+ }
+
+diff --git a/src/framework/assets/resource_bundle.cpp b/src/framework/assets/resource_bundle.cpp
+index 3455835..20d41ad 100644
+--- a/src/framework/assets/resource_bundle.cpp
++++ b/src/framework/assets/resource_bundle.cpp
+@@ -36,5 +36,5 @@ void ResourceBundle::add_file(std::string id, const std::filesystem::path & path
+     }
+     if (!engine::io::is_existing_file(path)) {
+-        throw std::runtime_error("asset resource file does not exist: " + path.string());
++        throw std::runtime_error("asset resource file does not exist: " + path.u8string());
+     }
+     auto [it, inserted] = files_.emplace(std::move(id), std::filesystem::weakly_canonical(path));
+@@ -164,5 +164,5 @@ std::shared_ptr<const TensorSource> ResourceBundle::open_tensor_source(
+         ? require_file(id)
+         : resource->second.path;
+-    const auto path_key = std::filesystem::weakly_canonical(path).generic_string();
++    const auto path_key = std::filesystem::weakly_canonical(path).generic_u8string();
+     auto base = paths.find(path_key);
+     if (base == paths.end()) {
+diff --git a/src/framework/assets/tensor_source.cpp b/src/framework/assets/tensor_source.cpp
+index e5bb55d..f36c70f 100644
+--- a/src/framework/assets/tensor_source.cpp
++++ b/src/framework/assets/tensor_source.cpp
+@@ -804,10 +804,10 @@ public:
+         ggml_context * tensor_context = nullptr;
+         gguf_context * gguf = gguf_init_from_file(
+-            source_path_.string().c_str(),
++            source_path_.u8string().c_str(),
+             gguf_init_params{true, &tensor_context});
+         if (gguf == nullptr || tensor_context == nullptr) {
+             if (gguf != nullptr) gguf_free(gguf);
+             if (tensor_context != nullptr) ggml_free(tensor_context);
+-            throw std::runtime_error("failed to read GGUF tensor source: " + source_path_.string());
++            throw std::runtime_error("failed to read GGUF tensor source: " + source_path_.u8string());
+         }
+         try {
+@@ -1724,5 +1724,5 @@ std::optional<std::filesystem::path> find_tensor_file(
+ std::shared_ptr<const TensorSource> open_tensor_source(
+     const std::filesystem::path & path, TensorSourceOptions options) {
+-    const std::string file_name = engine::io::lowercase_ascii(path.filename().string());
++    const std::string file_name = engine::io::lowercase_ascii(path.filename().u8string());
+     static constexpr std::string_view kIndexSuffix = ".safetensors.index.json";
+     if (file_name.size() >= kIndexSuffix.size() &&
+@@ -1733,5 +1733,5 @@ std::shared_ptr<const TensorSource> open_tensor_source(
+     // blob such as a Hugging Face cache entry, or any symlink target after canonicalisation) fall back
+     // to the file's leading bytes.
+-    const std::string extension = engine::io::lowercase_ascii(path.extension().string());
++    const std::string extension = engine::io::lowercase_ascii(path.extension().u8string());
+     std::optional<TensorContainer> container;
+     for (const auto & entry : kTensorContainers) {
+@@ -1749,5 +1749,5 @@ std::shared_ptr<const TensorSource> open_tensor_source(
+         }
+     }
+-    throw std::runtime_error("unsupported tensor source format: " + path.string());
++    throw std::runtime_error("unsupported tensor source format: " + path.u8string());
+ }
+
+@@ -1787,8 +1787,8 @@ std::vector<std::pair<std::string, std::string>> read_gguf_embedded_sidecars(
+     ggml_context * tensor_context = nullptr;
+     gguf_context * gguf = gguf_init_from_file(
+-        path.string().c_str(), gguf_init_params{true, &tensor_context});
++        path.u8string().c_str(), gguf_init_params{true, &tensor_context});
+     if (gguf == nullptr) {
+         if (tensor_context != nullptr) ggml_free(tensor_context);
+-        throw std::runtime_error("failed to read GGUF metadata: " + path.string());
++        throw std::runtime_error("failed to read GGUF metadata: " + path.u8string());
+     }
+     std::vector<std::pair<std::string, std::string>> result;
+@@ -1888,5 +1888,5 @@ GgufMetadataCacheEntry * gguf_metadata_cache_entry(const std::filesystem::path &
+     const auto modified = std::filesystem::last_write_time(canonical, error);
+     if (error) return nullptr;
+-    auto & entry = gguf_metadata_cache.entries[canonical.string()];
++    auto & entry = gguf_metadata_cache.entries[canonical.u8string()];
+     if (entry.size != size || entry.modified != modified) {
+         entry = GgufMetadataCacheEntry{};
+@@ -1930,9 +1930,9 @@ namespace {
+ std::optional<GgufEmbeddedModelSpec> read_gguf_embedded_model_spec_from_file(const std::filesystem::path & path) {
+     ggml_context * tensor_context = nullptr;
+-    gguf_context * gguf = gguf_init_from_file(path.string().c_str(), gguf_init_params{true, &tensor_context});
++    gguf_context * gguf = gguf_init_from_file(path.u8string().c_str(), gguf_init_params{true, &tensor_context});
+     if (gguf == nullptr) {
+         if (tensor_context != nullptr)
+             ggml_free(tensor_context);
+-        throw std::runtime_error("failed to read GGUF metadata: " + path.string());
++        throw std::runtime_error("failed to read GGUF metadata: " + path.u8string());
+     }
+     std::optional<GgufEmbeddedModelSpec> result;
+@@ -1989,8 +1989,8 @@ std::filesystem::path materialize_gguf_sidecars(const std::filesystem::path & pa
+     const auto sidecars = read_gguf_embedded_sidecars(canonical, true);
+     if (sidecars.empty()) {
+-        throw std::runtime_error("GGUF does not contain embedded model sidecars: " + canonical.string());
++        throw std::runtime_error("GGUF does not contain embedded model sidecars: " + canonical.u8string());
+     }
+     const auto fingerprint_source =
+-        canonical.string() + ":" + std::to_string(std::filesystem::file_size(canonical)) + ":" +
++        canonical.u8string() + ":" + std::to_string(std::filesystem::file_size(canonical)) + ":" +
+         std::to_string(static_cast<long long>(std::filesystem::last_write_time(canonical).time_since_epoch().count()));
+     std::ostringstream fingerprint;
+@@ -2006,8 +2006,8 @@ std::filesystem::path materialize_gguf_sidecars(const std::filesystem::path & pa
+         std::ofstream output(output_path, std::ios::binary | std::ios::trunc);
+         if (!output)
+-            throw std::runtime_error("failed to materialize GGUF sidecar: " + output_path.string());
++            throw std::runtime_error("failed to materialize GGUF sidecar: " + output_path.u8string());
+         output.write(content.data(), static_cast<std::streamsize>(content.size()));
+         if (!output)
+-            throw std::runtime_error("failed to write GGUF sidecar: " + output_path.string());
++            throw std::runtime_error("failed to write GGUF sidecar: " + output_path.u8string());
+     }
+     if (cached != nullptr) cached->materialized_root = root;
+diff --git a/src/framework/runtime/registry.cpp b/src/framework/runtime/registry.cpp
+index 8354692..5d811de 100644
+--- a/src/framework/runtime/registry.cpp
++++ b/src/framework/runtime/registry.cpp
+@@ -49,5 +49,5 @@ void log_model_load_trace(const ModelInspection & inspection, const ILoadedVoice
+     engine::debug::trace_log_scalar("runtime.model.family", metadata.family);
+     engine::debug::trace_log_scalar("runtime.model.variant", metadata.variant);
+-    engine::debug::trace_log_scalar("runtime.model.root", inspection.model_root.string());
++    engine::debug::trace_log_scalar("runtime.model.root", inspection.model_root.u8string());
+     engine::debug::trace_log_scalar("runtime.model.discovered_config_count", inspection.discovered_configs.size());
+     engine::debug::trace_log_scalar("runtime.model.discovered_weight_count", inspection.discovered_weights.size());
+@@ -144,5 +144,5 @@ ModelInspection ModelRegistry::inspect(const ModelLoadRequest & request) const {
+     const auto * loader = find_loader(request);
+     if (loader == nullptr) {
+-        throw std::runtime_error("no registered model loader can inspect: " + request.model_path.string());
++        throw std::runtime_error("no registered model loader can inspect: " + request.model_path.u8string());
+     }
+     return loader->inspect(request);
+@@ -161,5 +161,5 @@ std::unique_ptr<ILoadedVoiceModel> ModelRegistry::load(const ModelLoadRequest &
+     const auto * loader = find_loader(request);
+     if (loader == nullptr) {
+-        throw std::runtime_error("no registered model loader can load: " + request.model_path.string());
++        throw std::runtime_error("no registered model loader can load: " + request.model_path.u8string());
+     }
+     // Phase brackets + the uploaded-bytes curve give trace-log consumers a
+@@ -215,9 +215,9 @@ void ModelRegistry::validate_request(const ModelLoadRequest & request) const {
+         request.family_hint.has_value() &&
+         *request.family_hint == "builtin_audio_utils" &&
+-        engine::audio::find_builtin_audio_utility(request.model_path.generic_string()).has_value();
++        engine::audio::find_builtin_audio_utility(request.model_path.generic_u8string()).has_value();
+     if (!builtin_audio_utility_id &&
+         !engine::io::is_existing_file(request.model_path) &&
+         !engine::io::is_existing_directory(request.model_path)) {
+-        throw std::runtime_error("model path does not exist: " + request.model_path.string());
++        throw std::runtime_error("model path does not exist: " + request.model_path.u8string());
+     }
+     if (request.family_hint.has_value() && !supports_family(*request.family_hint)) {
+@@ -439,5 +439,5 @@ std::unique_ptr<ILoadedVoiceModel> load_vad_model(const ModelLoadRequest & reque
+     }
+     throw std::runtime_error(
+-        "no VAD model built into this binary can load " + request.model_path.string() +
++        "no VAD model built into this binary can load " + request.model_path.u8string() +
+         " (built VAD families: " + built + "; loading it as Silero VAD failed: " + silero_error + ")");
+ }

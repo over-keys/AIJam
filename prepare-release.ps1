@@ -9,7 +9,7 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
-$version = '0.1.6'
+$version = '0.1.7'
 $dumpbin = (Get-Command dumpbin.exe -ErrorAction Stop).Source
 $cache = Get-Content -Raw -LiteralPath (Join-Path $EngineBuild 'CMakeCache.txt')
 $settings = @(
@@ -34,8 +34,8 @@ $engineRelative = if ($cache -match '(?m)^CMAKE_CONFIGURATION_TYPES:[^=]+=.+') {
 $engineDll = Join-Path $EngineBuild "$engineRelative/audiocpp.dll"
 $bundleDll = Join-Path $Vst3Bundle 'Contents/x86_64-win/audiocpp.dll'
 $exports = & $dumpbin /exports $engineDll
-if ($LASTEXITCODE -ne 0 -or !($exports -match '\baudiocpp_stream_update_mrt3_controls\s*$')) {
-    throw 'The release engine lacks the MRT3 live-controls API.'
+if ($LASTEXITCODE -ne 0 -or !($exports -match 'audiocpp_model_load_utf8') -or !($exports -match '\baudiocpp_stream_update_mrt3_controls\s*$')) {
+    throw 'The release engine lacks the UTF-8 model or MRT3 live-controls API.'
 }
 if ((Get-FileHash -LiteralPath $bundleDll).Hash -ne (Get-FileHash -LiteralPath $engineDll).Hash) {
     throw 'The VST3 bundle and release engine differ. Rebuild the VST3 with the selected engine.'

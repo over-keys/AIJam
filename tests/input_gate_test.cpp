@@ -20,6 +20,17 @@ int main(){
     assert(!gate.update(0).generate);
     assert(gate.update(2e-8).first);
     assert(jam::normaliseInputSensitivity(-1)==0&&jam::normaliseInputSensitivity(101)==100);
+    assert(jam::normaliseSilenceSeconds(-10)==1 && jam::normaliseSilenceSeconds(100)==10);
+    assert(jam::normaliseSilenceSeconds(NAN)==4);
+    for(int seconds:{1,4,10}){
+        gate.reset();gate.setSilenceTimeout(seconds);
+        assert(gate.update(1.).first);
+        for(int i=0;i<25*seconds;++i)assert(gate.update(0).fadeTo==5);
+        assert(gate.update(0).fadeTo==4);
+        gate.setSilenceTimeout(10); // never strand the fade at reduced volume
+        for(int i=3;i>=0;--i)assert(gate.update(0).fadeTo==i);
+        assert(!gate.update(0).generate);
+    }
     auto engine=std::make_unique<jam::Engine>();auto& e=*engine;
     for(int hz:{48000,44100}){
         int n=jam::deviceChunk(hz), lead=hz*240/1000;
@@ -35,7 +46,7 @@ int main(){
         auto silent=[&]{for(int i=0;i<n;++i)assert(l[i]==0&&r[i]==0);};
         const auto initialStarts=mockStarts;
         for(int i=0;i<20;++i){feed(0);silent();}
-        assert(e.processed==0&&!e.playing&&mockStarts==initialStarts);
+        assert(e.processed==0&&!e.playing&&mockStarts==initialStarts&&e.maxBacklog==0);
         for(int i=0;i<12;++i){feed(.1f);assert(mockStartSample==static_cast<std::int64_t>(i)*jam::chunk*2);if(i<7)silent();else assert(l[n-1]>.1f);}
         assert(e.playing&&e.processed==12);
         for(int i=0;i<50;++i)feed(0); // brief break: no reset
@@ -53,6 +64,9 @@ int main(){
         assert(e.processed==processed);
         for(int i=0;i<12;++i){feed(.1f);assert(mockStartSample==static_cast<std::int64_t>(i)*jam::chunk*2);if(i<7)silent();else assert(l[n-1]>.1f);}
         assert(e.playing&&e.processed==processed+12&&e.gapEvents==0&&e.late==0&&e.clipped==0);
+        e.setSilenceTimeout(1);
+        for(int i=0;i<25+jam::InputGate::fadeBlocks;++i)feed(0);
+        assert(!e.playing && mockStarts==initialStarts+2);
         e.stop();waitFor([&]{return e.finished.load();});assert(e.modelLoads==1);
     }
     // Change only sensitivity during waiting, playback and a fade at both rates.

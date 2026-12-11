@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 namespace jam {
-#define JAM_API_NAMES(X) X(last_error) X(registry_create) X(registry_free) X(model_load) X(model_free) X(model_supports) X(session_create) X(session_free) X(request_create) X(request_free) X(request_set_audio) X(request_set_text) X(request_set_option) X(stream_start) X(stream_update_mrt3_controls) X(stream_policy) X(stream_push) X(stream_reset) X(event_free) X(event_as_result) X(result_audio) X(abi_version)
+#define JAM_API_NAMES(X) X(last_error) X(registry_create) X(registry_free) X(model_load_utf8) X(model_free) X(model_supports) X(session_create) X(session_free) X(request_create) X(request_free) X(request_set_audio) X(request_set_text) X(request_set_option) X(stream_start) X(stream_update_mrt3_controls) X(stream_policy) X(stream_push) X(stream_reset) X(event_free) X(event_as_result) X(result_audio) X(abi_version)
 struct AudioCppApi {
     HMODULE lib=nullptr;
 #define DECLARE(name) decltype(&::audiocpp_##name) name=nullptr;
@@ -37,7 +37,7 @@ struct AudioCppApi {
 WRAP(const char*,last_error,(),())
 WRAP(audiocpp_status,registry_create,(const char* c,audiocpp_registry** r),(c,r))
 WRAP(void,registry_free,(audiocpp_registry* r),(r))
-WRAP(audiocpp_status,model_load,(audiocpp_registry* r,const char* p,const audiocpp_model_config* c,const audiocpp_options* o,audiocpp_model** m),(r,p,c,o,m))
+WRAP(audiocpp_status,model_load_utf8,(audiocpp_registry* r,const char* p,const audiocpp_model_config* c,const audiocpp_options* o,audiocpp_model** m),(r,p,c,o,m))
 WRAP(void,model_free,(audiocpp_model* m),(m))
 WRAP(int,model_supports,(const audiocpp_model* m,const char* t,const char* mode),(m,t,mode))
 WRAP(audiocpp_status,session_create,(const audiocpp_model* m,const char* t,const char* mode,const audiocpp_backend_config* b,const audiocpp_options* o,audiocpp_session** s),(m,t,mode,b,o,s))

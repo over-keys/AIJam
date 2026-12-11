@@ -2,6 +2,7 @@
 #include "Resampler.h"
 #include "GenerationSettings.h"
 #include "Roles.h"
+#include "WorkerSignal.h"
 #include <audiocpp.h>
 #include <thread>
 #include <mutex>
@@ -20,7 +21,7 @@ using ::audiocpp_event_as_result;
 using ::audiocpp_event_free;
 using ::audiocpp_last_error;
 using ::audiocpp_model_free;
-using ::audiocpp_model_load;
+using ::audiocpp_model_load_utf8;
 using ::audiocpp_model_supports;
 using ::audiocpp_registry_create;
 using ::audiocpp_registry_free;
@@ -50,6 +51,7 @@ class Engine {
     std::mutex statusMutex;
     std::string message="Stopped";
     Ring<Block,16> input;
+    WorkerSignal workAvailable;
     Playback playback;
     Block capture;
     GapCounter gaps;
@@ -81,7 +83,7 @@ class Engine {
                 audiocpp_registry* rawReg=nullptr; check(::jam::audiocpp_registry_create(nullptr,&rawReg));
                 cache.reg.reset(rawReg);
                 audiocpp_model_config mc{}; mc.family_hint="magenta_realtime_3";
-                audiocpp_model* rawModel=nullptr; check(::jam::audiocpp_model_load(cache.reg.get(),cfg.path.c_str(),&mc,nullptr,&rawModel));
+                audiocpp_model* rawModel=nullptr; check(::jam::audiocpp_model_load_utf8(cache.reg.get(),cfg.path.c_str(),&mc,nullptr,&rawModel));
                 cache.model.reset(rawModel);
                 ++modelLoads;
                 if(!::jam::audiocpp_model_supports(cache.model.get(),"gen","streaming")) throw std::runtime_error("This audio.cpp build does not support MRT3 streaming");
@@ -131,9 +133,11 @@ class Engine {
                     status("Waiting for input"); ready.store(true,std::memory_order_release);
                     while(!stopRequested && !overflow) {
                         auto* p=input.front();
-                        if(!p) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
+                        if(!p) {
+                            workAvailable.wait([this]{return stopRequested || overflow || input.front()!=nullptr;});
+                            continue;
+                        }
                         Block b=*p; input.pop();
-                        if(!b.gate.generate) { ++consumed; continue; }
                         if(b.gate.first) {
                             origin=b.start;
                             status("Live / CUDA");
@@ -268,7 +272,7 @@ public:
         if(!finished.load(std::memory_order_acquire)) throw std::logic_error("Stream still active");
         if(quitting) throw std::logic_error("Engine is shutting down");
         sampleRate=cfg.deviceRate; blockFrames=deviceChunk(sampleRate); input.reset(); playback.reset(); playback.resetClock(); captured=0; clock=0;
-        gaps.reset(0); inputGate.setSensitivity(cfg.generation.inputSensitivity); inputGate.reset(); expected.reset(); inputEnergy=0; leadSamples=cfg.leadSamples;
+        gaps.reset(0); inputGate.setSensitivity(cfg.generation.inputSensitivity); inputGate.setSilenceTimeout(cfg.generation.silenceSeconds); inputGate.reset(); expected.reset(); inputEnergy=0; leadSamples=cfg.leadSamples;
         playing=false; consumed=0;
         wetGain.value=0; dryGain.value=0;
         overflow=false; ready=false; finished=false; stopRequested=false;
@@ -289,6 +293,7 @@ public:
         return true;
     }
     // Non-audio caller: update the gate threshold without touching its audio-thread state.
+    void setSilenceTimeout(int seconds) noexcept { inputGate.setSilenceTimeout(seconds); }
     void setInputSensitivity(int sensitivity) noexcept { inputGate.setSensitivity(sensitivity); }
     // Non-audio callers only; the worker applies the newest complete snapshot.
     void updateLiveControls(unsigned parts,const GenerationSettings& generation) {
@@ -296,7 +301,7 @@ public:
         if(!finished.load()&&!stopRequested.load()&&!quitting)
             pendingControls=LiveControls{parts,generation};
     }
-    void stop() noexcept { stopRequested=true; }
+    void stop() noexcept { if(!stopRequested.exchange(true))workAvailable.signal(); }
     std::string getStatus(){ std::lock_guard<std::mutex> lock(statusMutex); return message; }
     // Called by the device thread only; no locks, heap allocation or GPU calls.
     void process(const float* const* ins,int ni,float* const* outs,int no,int n) noexcept {
@@ -325,7 +330,12 @@ public:
                 if(++captured==blockFrames){
                     capture.gate=inputGate.update(inputEnergy/(2*blockFrames)); inputEnergy=0;
                     expected.mark(capture.start,blockFrames,capture.gate.generate&&!capture.gate.first);
-                    if(!input.push(capture))overflow=true;
+                    // Skip idle PCM entirely. Keep the device clock, playback of
+                    // the previous fade and gap accounting running as usual.
+                    if(capture.gate.generate){
+                        if(!input.push(capture))overflow=true;
+                        workAvailable.signal();
+                    } else ++consumed;
                     auto pending=static_cast<unsigned>(input.pending());
                     if(pending>maxBacklog.load(std::memory_order_relaxed))maxBacklog.store(pending,std::memory_order_relaxed);
                     captured=0;

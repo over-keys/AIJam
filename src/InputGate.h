@@ -7,6 +7,10 @@
 
 namespace jam {
 inline constexpr int defaultInputSensitivity=50;
+inline constexpr int defaultSilenceSeconds=4;
+inline int normaliseSilenceSeconds(double seconds) noexcept {
+    return std::isfinite(seconds) ? static_cast<int>(std::lround(std::clamp(seconds,1.0,10.0))) : defaultSilenceSeconds;
+}
 inline int normaliseInputSensitivity(double value) noexcept {
     return std::isfinite(value) ? static_cast<int>(std::lround(std::clamp(value,0.0,100.0))) : defaultInputSensitivity;
 }
@@ -17,7 +21,9 @@ struct GateDecision {
 };
 class InputGate {
     int quiet=0, level=5;
+    bool fading=false;
     bool playing=false;
+    std::atomic<int> hold{defaultSilenceSeconds*25};
     static_assert(std::atomic<double>::is_always_lock_free, "The input gate must not lock the audio thread");
     std::atomic<double> thresholdSquared{1e-6}; // -60 dBFS stereo RMS at the default
 public:
@@ -26,8 +32,11 @@ public:
         // Control thread computes the threshold; audio thread only loads it.
         thresholdSquared.store(std::pow(10.0,(-40.0-0.4*std::clamp(sensitivity,0,100))/10.0),std::memory_order_relaxed);
     }
-    static constexpr int holdBlocks=100, fadeBlocks=5; // 4 s + 200 ms
-    void reset() noexcept { quiet=0; level=fadeBlocks; playing=false; }
+    static constexpr int holdBlocks=defaultSilenceSeconds*25, fadeBlocks=5;
+    void setSilenceTimeout(int seconds) noexcept {
+        hold.store(normaliseSilenceSeconds(seconds)*25,std::memory_order_relaxed);
+    }
+    void reset() noexcept { quiet=0; level=fadeBlocks; playing=false; fading=false; }
     GateDecision update(double meanSquare) noexcept {
         const bool audible=meanSquare>=thresholdSquared.load(std::memory_order_relaxed);
         if(!playing) {
@@ -36,9 +45,9 @@ public:
             return {true,true,false,level,level};
         }
         const int from=level;
-        if(audible) { quiet=0; level=std::min(fadeBlocks,level+1); }
-        else if(quiet<holdBlocks) ++quiet;
-        else level=std::max(0,level-1);
+        if(audible) { fading=false; quiet=0; level=std::min(fadeBlocks,level+1); }
+        else if(!fading && quiet<hold.load(std::memory_order_relaxed)) ++quiet;
+        else { fading=true; level=std::max(0,level-1); }
         const bool last=level==0;
         GateDecision decision{true,false,last,from,level};
         if(last) reset();

@@ -2,6 +2,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginAudioCpp.h"
 #include "PluginRuntime.h"
+#include "Diagnostics.h"
 #include "PluginLook.h"
 #include "RoleSelector.h"
 #include "GenerationPanel.h"
@@ -24,6 +25,7 @@ class Processor final : public juce::AudioProcessor {
     std::atomic<float>* dryParam=nullptr;
 public:
     jam::PluginRuntime runtime;
+    std::atomic<int> lastHostBlock{0};
     juce::AudioProcessorValueTreeState params;
     Processor():AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true).withOutput("Output",juce::AudioChannelSet::stereo(),true)),
         params(*this,nullptr,"PARAMETERS",makeParams()) {wetParam=params.getRawParameterValue("wet");dryParam=params.getRawParameterValue("dry");setLatencySamples(0); }
@@ -35,15 +37,21 @@ public:
     }
     Settings getSettings() const {std::lock_guard<std::mutex> l(stateMutex);return settings;}
     unsigned revision()const noexcept{return stateRevision.load();}
-    void setSettings(Settings s){
+    bool setSettings(Settings s){
+        // Return true only for a real change. Never call a host while holding
+        // stateMutex, as it may immediately request a copy of the state.
         std::lock_guard<std::mutex> l(stateMutex);
+        if(s.path==settings.path && s.prompt==settings.prompt && s.parts==settings.parts &&
+           s.trim==settings.trim && s.generation==settings.generation) return false;
         if(runtime.armed()){
+            if(s.generation.silenceSeconds!=settings.generation.silenceSeconds)
+                runtime.engine.setSilenceTimeout(s.generation.silenceSeconds);
             if(s.generation.inputSensitivity!=settings.generation.inputSensitivity)
                 runtime.engine.setInputSensitivity(s.generation.inputSensitivity);
             if(s.parts!=settings.parts||s.generation.units!=settings.generation.units)
                 runtime.engine.updateLiveControls(s.parts,s.generation);
         }
-        settings=std::move(s);++stateRevision;
+        settings=std::move(s);++stateRevision;return true;
     }
     bool validModel(const Settings& s)const {return juce::File::isAbsolutePath(s.path)&&juce::File(s.path).existsAsFile();}
     bool start(){auto s=getSettings();if(!validModel(s))return false;jam::Config cfg{s.path.toStdString(),s.prompt.toStdString(),std::string(jam::roleToken(s.parts))};cfg.generation=s.generation;return runtime.start(std::move(cfg),s.trim);}
@@ -69,12 +77,13 @@ public:
         runtime.prepare(std::abs(sr-44100.0)<.5?44100:std::abs(sr-48000.0)<.5?48000:0);
     }
     void releaseResources()override{runtime.release();}
-    void reset()override{runtime.stop();}
+    void reset()override{runtime.resetHostState();}
     void processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer&)override{process(b,false);}
     void processBlockBypassed(juce::AudioBuffer<float>& b,juce::MidiBuffer&)override{process(b,true);}
     void process(juce::AudioBuffer<float>& b,bool bypass) noexcept {
         juce::ScopedNoDenormals guard;
         auto n=b.getNumSamples();if(n<=0||b.getNumChannels()<2)return;
+        lastHostBlock.store(n,std::memory_order_relaxed);
         // Gig Performer live audio is independent of the host transport.
         runtime.engine.wet.store(wetParam->load(std::memory_order_relaxed),std::memory_order_relaxed);
         runtime.process(b.getWritePointer(0),b.getWritePointer(1),n,getTotalNumInputChannels(),dryParam->load(std::memory_order_relaxed),bypass||isNonRealtime());
@@ -85,7 +94,7 @@ public:
     }
     void setStateInformation(const void* data,int size)override{
         auto root=getXmlFromBinary(data,size);if(!root||!root->hasTagName("AIJAM_VST3"))return;
-        runtime.stop();Settings s;s.path=root->getStringAttribute("model");s.prompt=root->getStringAttribute("prompt",s.prompt);s.parts=jam::validRoleMask(root->getIntAttribute("parts",jam::defaultRoleMask));auto trim=root->getDoubleAttribute("trim");s.trim=std::isfinite(trim)?juce::jlimit(-80.,80.,trim):0.;s.generation=readGeneration(*root);setSettings(std::move(s));
+        runtime.resetHostState();Settings s;s.path=root->getStringAttribute("model");s.prompt=root->getStringAttribute("prompt",s.prompt);s.parts=jam::validRoleMask(root->getIntAttribute("parts",jam::defaultRoleMask));auto trim=root->getDoubleAttribute("trim");s.trim=std::isfinite(trim)?juce::jlimit(-80.,80.,trim):0.;s.generation=readGeneration(*root);setSettings(std::move(s));
         if(auto* p=root->getChildByName("PARAMETERS"))params.replaceState(juce::ValueTree::fromXml(*p));
     }
 };
@@ -101,12 +110,21 @@ class Editor final:public juce::AudioProcessorEditor,private juce::Timer {
     juce::TextButton browse{"Browse..."},start{"Start session"},unload{"Unload model"},copy{"Copy diagnostics"};
     juce::AudioProcessorValueTreeState::SliderAttachment wetAttach,dryAttach;
     std::unique_ptr<juce::FileChooser> chooser;
+    unsigned previousBacklog=0;
     unsigned seen=0;bool restoring=false;juce::String localError;
     juce::Rectangle<int> card1,card2;
     void label(juce::Label& l,const juce::String& s,bool muted=false){l.setText(s,juce::dontSendNotification);l.setFont(juce::FontOptions(14.f));if(muted)l.setColour(juce::Label::textColourId,ui::muted);addAndMakeVisible(l);}
     void slider(juce::Slider& s){s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,65,24);addAndMakeVisible(s);}
     void load(){restoring=true;auto s=p.getSettings();path.setText(s.path,false);prompt.setText(s.prompt,false);roles.setMask(static_cast<int>(s.parts));trim.setValue(s.trim,juce::dontSendNotification);generation=s.generation;styles.restore();seen=p.revision();restoring=false;}
-    void store(){if(restoring)return;localError.clear();p.setSettings({path.getText(),prompt.getText(),roles.bits(),trim.getValue(),generation});seen=p.revision();}
+    void store(){
+        if(restoring)return;
+        localError.clear();
+        if(seen!=p.revision()){load();return;}
+        const bool changed=p.setSettings({path.getText(),prompt.getText(),roles.bits(),trim.getValue(),generation});
+        seen=p.revision();
+        if(changed)
+            p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged(true));
+    }
     void openAdvanced(){
         const bool armed=p.runtime.armed();
         if(!armed&&!p.runtime.engine.finished.load())return;
@@ -118,6 +136,20 @@ class Editor final:public juce::AudioProcessorEditor,private juce::Timer {
         juce::CallOutBox::launchAsynchronously(std::move(panel),advanced.getBounds(),this);
     }
     juce::String diagnostic()const{auto& e=p.runtime.engine;return "Compute avg / P95 / peak: "+juce::String(e.meanMs.load(),1)+" / "+juce::String(e.p95Ms.load(),1)+" / "+juce::String(e.peakMs.load(),1)+" ms\nGaps: "+juce::String((juce::int64)e.gapEvents.load())+"  |  Late: "+juce::String((juce::int64)e.late.load())+" samples  |  Queue: "+juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load())+"\nWet clips: "+juce::String((juce::int64)e.clipped.load())+"  |  Model loads: "+juce::String((int)e.modelLoads.load());}
+    void copyDiagnostics()const {
+        const auto settings=p.getSettings();
+        const auto hz=p.runtime.sampleRate();
+        const auto& engine=p.runtime.engine;
+        const auto file=settings.path.fromLastOccurrenceOf("\\",false,false).fromLastOccurrenceOf("/",false,false);
+        const auto lead=hz ? juce::String(jam::pluginLead(hz,settings.trim)*1000.0/hz,2)+" ms" : juce::String("unavailable");
+        const auto report=jam::reportHeader()+"\n"+status.getText()+"\n"+subtitle.getText()+
+            "\nHost block (last / nominal): "+juce::String(p.lastHostBlock.load())+" / "+juce::String(p.getBlockSize())+" samples"+
+            "\nSelected model (filename hint): "+jam::modelFormat(file)+" | Parts: "+juce::String(jam::roleToken(settings.parts).data())+
+            "\nTiming trim: "+juce::String(settings.trim,1)+" ms | Scheduled lead: "+lead+
+            "\n"+generationSummary(settings.generation)+"\n"+diagnostic()+
+            "\nSteps over 40 ms / total: "+juce::String((juce::int64)engine.slow.load())+" / "+juce::String((juce::int64)engine.processed.load());
+        juce::SystemClipboard::copyTextToClipboard(report);
+    }
     void timerCallback()override{
         if(seen!=p.revision())load();auto& e=p.runtime.engine;bool busy=!e.finished.load();bool armed=p.runtime.armed();auto hz=p.runtime.sampleRate();
         for(auto* c:std::initializer_list<juce::Component*>{&path,&browse,&prompt,&trim,&styles})c->setEnabled(!busy);
@@ -125,7 +157,9 @@ class Editor final:public juce::AudioProcessorEditor,private juce::Timer {
         start.setButtonText(armed?"Stop session":busy?"Stopping...":"Start session");start.setEnabled(armed||(!busy&&jam::supportedRate(hz)));
         unload.setEnabled(!busy&&e.retained.load());
         status.setText(localError.isNotEmpty()?localError:!jam::supportedRate(hz)?"Set the host to 44.1 or 48 kHz.":(!busy&&p.runtime.hostInterrupted.load())?"Host audio paused. Start again.":juce::String(e.getStatus()),juce::dontSendNotification);
-        subtitle.setText("MAGENTA REALTIME 3  /  VST3  /  "+(hz?juce::String(hz/1000.0,1)+" kHz":"No supported host rate"),juce::dontSendNotification);
+        const auto load=jam::loadSummary(e,previousBacklog);
+        subtitle.setText("MAGENTA REALTIME 3  /  VST3  /  "+(hz?juce::String(hz/1000.0,1)+" kHz":"No supported host rate")+
+                         (load.isEmpty()?juce::String{}:"  /  "+load),juce::dontSendNotification);
         cache.setText(e.retained.load()?"Model retained in GPU memory":"Model not loaded",juce::dontSendNotification);diag.setText(diagnostic(),juce::dontSendNotification);
     }
 public:
@@ -139,7 +173,7 @@ public:
         browse.onClick=[this]{chooser=std::make_unique<juce::FileChooser>("Select Magenta RealTime 3 GGUF",jam::downloadedModelsDirectory(),"*.gguf");auto safe=juce::Component::SafePointer<Editor>(this);chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,[safe](const juce::FileChooser& fc){if(safe&&safe->p.runtime.engine.finished.load()&&fc.getResult().existsAsFile())safe->path.setText(fc.getResult().getFullPathName());});};
         start.setColour(juce::TextButton::buttonColourId,ui::accent);start.setColour(juce::TextButton::textColourOffId,ui::bg);
         start.onClick=[this]{localError.clear();if(p.runtime.armed())p.runtime.stop();else if(p.runtime.engine.finished.load()){store();try{if(!p.start())localError="Choose a valid model and supported host sample rate.";}catch(const std::exception& ex){localError=juce::String(ex.what());}}timerCallback();};
-        unload.onClick=[this]{localError.clear();p.runtime.unload();timerCallback();};copy.onClick=[this]{juce::SystemClipboard::copyTextToClipboard(status.getText()+"\n"+subtitle.getText()+"\n"+generationSummary(p.getSettings().generation)+"\n"+diagnostic());};
+        unload.onClick=[this]{localError.clear();p.runtime.unload();timerCallback();};copy.onClick=[this]{copyDiagnostics();};
         load();timerCallback();startTimerHz(5);
     }
     ~Editor()override{stopTimer();setLookAndFeel(nullptr);}

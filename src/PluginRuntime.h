@@ -26,22 +26,27 @@ class PluginRuntime {
     }
     Gain dryGain{pluginDefaultDry}; // independent of engine's wet ramp; dry signal never reset on Start
     float tailL=0,tailR=0;
-    int tailLeft=0;
+    int tailLeft=0, tailLength=1;
+    std::atomic<unsigned> resetEpoch{0};
+    unsigned lastReset=0;
     bool wasLive=false;
     using Clock=std::chrono::steady_clock;
     std::atomic<unsigned> runId{0};
     unsigned lastRun=0; // callback-owned continuity state
     Clock::time_point lastCallback{};
     int lastBlock=0;
-    bool observedLive=false;
+    bool observedCallback=false;
 public:
     Engine engine;
     std::atomic<bool> hostInterrupted{false};
     int sampleRate() const noexcept {return hz.load();}
     bool armed() const noexcept {return gate.load()&&!engine.finished.load();}
     void stop() noexcept {++epoch;gate=false;engine.stop();}
-    void prepare(int sampleRate) noexcept {hz=0;stop();hz=supportedRate(sampleRate)?sampleRate:0;}
-    void release() noexcept {hz=0;stop();}
+    // Only the callback touches the ramp and continuity state. A manual Stop
+    // fades normally, but the next host timeline must start with fresh gains.
+    void resetHostState() noexcept { stop(); ++resetEpoch; }
+    void prepare(int sampleRate) noexcept {hz=0;resetHostState();hz=supportedRate(sampleRate)?sampleRate:0;}
+    void release() noexcept {hz=0;resetHostState();}
     bool start(Config cfg, double trimMs) {
         std::lock_guard<std::mutex> lock(commands);
         const auto e=epoch.load(); const auto r=hz.load();
@@ -69,22 +74,29 @@ public:
         bool active=gate.load()&&!engine.finished.load()&&!bypass&&supportedRate(sampleHz);
         const bool live=active&&engine.ready.load();
         const auto currentRun=runId.load();
-        // Some hosts suspend callbacks without calling release/reset. Never play
-        // old scheduled accompaniment after a substantial pause. Normal musical
-        // silence still has continuous audio callbacks and does not trigger this.
-        const bool interrupted=live&&observedLive&&currentRun==lastRun&&
-            now-lastCallback>std::chrono::milliseconds(500)+std::chrono::duration<double>(static_cast<double>(lastBlock)/sampleHz);
-        if(interrupted){hostInterrupted=true;stop();active=false;}
-        observedLive=live&&!interrupted;
-        if(observedLive){lastCallback=now;lastBlock=n;lastRun=currentRun;}
-        if(!active&&wasLive)tailLeft=std::max(1,sampleHz/200);
-        wasLive=active;
-        if(bypass||interrupted){
-            tailLeft=0;tailL=tailR=0;
-            // A bypass callback must not leak the human mix into a wet-only send.
-            // A host that bypasses the plugin externally is outside our control.
-            if(bypass)dryGain.value=dry;
+        const unsigned reset=resetEpoch.load();
+        const bool changed=reset!=lastReset || !supportedRate(sampleHz);
+        // Check pauses even during a manual Stop or a partly drained tail.
+        // A new session can legitimately start while the host was suspended.
+        const bool paused=!changed && observedCallback &&
+            now-lastCallback>std::chrono::milliseconds(500)+
+                std::chrono::duration<double>(static_cast<double>(lastBlock)/sampleHz);
+        if(paused && live && currentRun==lastRun){
+            hostInterrupted=true;
+            stop();
+            active=false;
         }
+        lastReset=reset;
+        observedCallback=supportedRate(sampleHz);
+        lastCallback=now; lastBlock=n; lastRun=currentRun;
+        if(changed || paused || bypass){
+            tailLeft=0;
+            tailL=tailR=0;
+            dryGain.value=dry;
+        } else if(!active && wasLive){
+            tailLeft=tailLength=std::max(1,sampleHz/200);
+        }
+        wasLive=active;
         if(dry==0.f&&dryGain.value==0.f){
             if(active){
                 // Engine reads both input samples before writing each output
@@ -111,7 +123,7 @@ public:
                 const float d=dryGain.next(dry,sampleHz>0?sampleHz:rate);
                 float wL=wetL[i],wR=wetR[i];
                 if(active){tailL=wL;tailR=wR;tailLeft=0;}
-                else if(tailLeft>0){const float f=static_cast<float>(tailLeft--)/std::max(1,sampleHz/200);wL=tailL*f;wR=tailR*f;}
+                else if(tailLeft>0){const float f=std::clamp(static_cast<float>(tailLeft--)/tailLength,0.f,1.f);wL=tailL*f;wR=tailR*f;}
                 l[off+i]=a*d+wL;r[off+i]=b*d+wR;
             }
         }

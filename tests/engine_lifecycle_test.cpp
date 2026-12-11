@@ -51,6 +51,8 @@ int main(){
     assert(!e.retained&&mockFreed==3&&!e.releaseModel());
     start("second",44100);stop();assert(e.retained&&mockLoads==4);
     start("second",48000);stop();assert(mockLoads==4);
-    e.shutdown();assert(mockFreed==4&&!e.retained&&e.finished);
+    const char* unicodePath=u8"C:/\u97f3\u697d/\u4f34\u594f Q8.gguf";
+    start(unicodePath,48000);assert(mockPath==unicodePath);stop();
+    e.shutdown();assert(mockFreed==5&&!e.retained&&e.finished);
     std::cout<<"PASS: warm session reuse, rate/condition changes, model replacement, cancellation, error recovery, playback across repeated 48/44.1kHz runs, unload/reload, shutdown\n";
 }

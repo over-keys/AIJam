@@ -38,7 +38,7 @@ if (!$EngineBin) {
     }
     Run 'git' @('-C',$AudioCppSource,'checkout','--detach',$revision)
     Run 'git' @('-C',$AudioCppSource,'submodule','update','--init','--recursive')
-    foreach ($name in @('audio.cpp-mrt3-live-events-only.patch','audio.cpp-mrt3-live-controls.patch')) {
+    foreach ($name in @('audio.cpp-mrt3-live-events-only.patch','audio.cpp-mrt3-live-controls.patch','audio.cpp-utf8-model.patch')) {
         $patch = Join-Path $root "patches/$name"
         & git -C $AudioCppSource apply --check $patch 2>$null
         if ($LASTEXITCODE -eq 0) { Run 'git' @('-C',$AudioCppSource,'apply',$patch) }

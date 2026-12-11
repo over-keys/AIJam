@@ -38,14 +38,44 @@ private:
         u16(s,3);u16(s,2);u32(s,static_cast<std::uint32_t>(hz));u32(s,static_cast<std::uint32_t>(hz*8));u16(s,8);u16(s,32);
         s.write("fact",4);u32(s,4);u32(s,static_cast<std::uint32_t>(frames));s.write("data",4);u32(s,bytes);
     }
-    void writeLoop(std::ofstream file,int hz) noexcept {
+    static bool checkpoint(std::ofstream& file,int hz,std::uint64_t count) {
+        file.flush();
+        if(!file)return false;
+        file.seekp(0);
+        header(file,hz,count);
+        file.flush();
+        file.seekp(0,std::ios::end);
+        return static_cast<bool>(file);
+    }
+    // A short write can leave failbit set or a partial last packet. Reopen
+    // without truncating and expose exactly the complete frames on disk.
+    void repair(const std::filesystem::path& path,int hz) noexcept {
+        try {
+            std::error_code ec;
+            const auto bytes=std::filesystem::file_size(path,ec);
+            if(ec || bytes<56)return;
+            const auto frames=std::min<std::uint64_t>((bytes-56)/8,maxFrames);
+            std::fstream file(path,std::ios::binary|std::ios::in|std::ios::out);
+            if(!file)return;
+            header(file,hz,frames);
+            file.close();
+            if(file)framesWritten.store(frames,std::memory_order_relaxed);
+        } catch(...) {} // The original I/O error is always reported.
+    }
+    void writeLoop(std::ofstream file,int hz,const std::filesystem::path& path) noexcept {
         State result=State::saved;
-        std::uint64_t count=0;
+        std::uint64_t count=0, lastCheckpoint=0;
         auto writePacket=[&](const Packet& p) {
             if(p.count>maxFrames-count) {result=State::sizeLimit;return false;}
             file.write(reinterpret_cast<const char*>(p.pcm.data()),static_cast<std::streamsize>(p.count*8));
             if(!file) {result=State::ioError;return false;}
-            count+=p.count;framesWritten.store(count,std::memory_order_relaxed);return true;
+            count+=p.count;
+            if(count-lastCheckpoint>=static_cast<unsigned>(hz)){
+                if(!checkpoint(file,hz,count)){result=State::ioError;return false;}
+                lastCheckpoint=count;
+            }
+            framesWritten.store(count,std::memory_order_relaxed);
+            return true;
         };
         for(;;) {
             if(const auto* p=queue.front()) {
@@ -66,11 +96,10 @@ private:
         // was still active. Don't publish completion until it has left.
         while(producers.load()!=0)std::this_thread::sleep_for(std::chrono::milliseconds(1));
         if(result==State::saved && dropped.load())result=State::overflow;
-        if(result!=State::ioError) {
-            file.seekp(0);header(file,hz,count);file.flush();
-            if(!file)result=State::ioError;
-        }
-        file.close();if(file.fail())result=State::ioError;
+        if(result!=State::ioError && !checkpoint(file,hz,count))result=State::ioError;
+        file.close();
+        if(file.fail())result=State::ioError;
+        if(result==State::ioError)repair(path,hz);
         phase.store(result,std::memory_order_release);
     }
 public:
@@ -90,7 +119,7 @@ public:
         if(!file)return false;
         queue.reset();pending.count=0;dropped=false;framesWritten=0;phase=State::recording;
         accepting=true;
-        try {writer=std::thread([this,hz,f=std::move(file)]() mutable {writeLoop(std::move(f),hz);});}
+        try {writer=std::thread([this,hz,path,f=std::move(file)]() mutable {writeLoop(std::move(f),hz,path);});}
         catch(...) {accepting=false;while(producers.load()!=0)std::this_thread::yield();phase=State::ioError;return false;}
         return true;
     }

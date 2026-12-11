@@ -13,14 +13,14 @@ enum audiocpp_status {AUDIOCPP_OK,AUDIOCPP_ERR_NOT_AVAILABLE,AUDIOCPP_ERR_RUNTIM
 enum audiocpp_stream_input_kind {AUDIOCPP_STREAM_INPUT_AUDIO_CHUNKS}; enum audiocpp_stream_output_kind {AUDIOCPP_STREAM_OUTPUT_PULL_EVENTS};
 inline int mockLoads=0,mockSessions=0,mockStarts=0,mockResets=0,mockFreed=0,mockUpdates=0; inline bool mockFail=false;
 inline std::atomic<bool> mockBlockFree{false}, mockFreeEntered{false};
-inline std::string mockRole;
+inline std::string mockRole, mockPath;
 inline std::map<std::string,std::string> mockOptions;
 inline std::atomic<std::int64_t> mockStartSample{0};
 inline std::atomic<float> mockInputL{0.f}, mockInputR{0.f};
 inline const char* audiocpp_last_error(){return "mock error";}
 inline audiocpp_status audiocpp_registry_create(const char*,audiocpp_registry** p){*p=new audiocpp_registry;return AUDIOCPP_OK;}
 inline void audiocpp_registry_free(audiocpp_registry* p){delete p;}
-inline audiocpp_status audiocpp_model_load(audiocpp_registry*,const char*,const audiocpp_model_config*,const void*,audiocpp_model** p){++mockLoads;*p=new audiocpp_model;return AUDIOCPP_OK;}
+inline audiocpp_status audiocpp_model_load_utf8(audiocpp_registry*,const char* path,const audiocpp_model_config*,const void*,audiocpp_model** p){mockPath=path;++mockLoads;*p=new audiocpp_model;return AUDIOCPP_OK;}
 inline void audiocpp_model_free(audiocpp_model* p){
     if(mockBlockFree.load()){mockFreeEntered=true;while(mockBlockFree.load())std::this_thread::yield();}
     ++mockFreed;delete p;

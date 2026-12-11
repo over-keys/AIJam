@@ -2,6 +2,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "JamEngine.h"
 #include "MixRecorder.h"
+#include "Diagnostics.h"
 #include "RoleSelector.h"
 #include "GenerationPanel.h"
 #include "StylePicker.h"
@@ -47,6 +48,8 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
     bool attached=false,active=false,stopPending=false,releasing=false,wasLive=false;
     std::atomic<bool> deviceChanged{false};
     juce::String deviceAtStart, modelAtStart, sessionRole, stopReason;
+    unsigned previousBacklog=0;
+    double sessionTrim=0;
     int hardwareSamples=0, leadSamples=0, deviceRate=jam::rate;
     static juce::String describeDevice(juce::AudioIODevice* d) {
         if(!d)return {};
@@ -91,6 +94,8 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         auto panel=std::make_unique<GenerationPanel>(generation,[safe=juce::Component::SafePointer<MainComponent>(this)](jam::GenerationSettings g){
             if(!safe||!safe->canEditLiveControls())return;
             if(safe->active){
+                if(g.silenceSeconds!=safe->generation.silenceSeconds)
+                    safe->engine.setSilenceTimeout(g.silenceSeconds);
                 if(g.inputSensitivity!=safe->generation.inputSensitivity)
                     safe->engine.setInputSensitivity(g.inputSensitivity);
                 if(g.units!=safe->generation.units)
@@ -102,7 +107,8 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         juce::CallOutBox::launchAsynchronously(std::move(panel),advanced.getBounds(),this);
     }
     void copyDiagnostics() {
-        juce::String report="AI Jam 0.1.6\nDevice: "+deviceAtStart+"\nModel: "+modelAtStart+
+        juce::String report=jam::reportHeader()+"\nDevice: "+deviceAtStart+"\nModel (filename hint): "+jam::modelFormat(modelAtStart)+
+            "\nTiming trim: "+juce::String(sessionTrim,1)+" ms"+
             "\nRequested role: "+sessionRole+"\n"+generationSummary(sessionGeneration)+"\nStatus: "+(active?state.getText():lastSessionStatus)+"\nDriver I/O: "+juce::String(hardwareSamples/(deviceRate/1000.0),1)+
             " ms; SRC delay: "+juce::String(jam::conversionDelay(deviceRate)/(deviceRate/1000.0),2)+" ms; scheduled lead: "+juce::String(leadSamples/(deviceRate/1000.0),1)+" ms\n"+computeText()+"\n"+healthText()+"\n"+meterText()+
             "\nModel loads: "+juce::String(static_cast<int>(engine.modelLoads.load()))+"; model retained: "+(engine.retained.load()?"yes":"no")+"\nProcessed blocks: "+juce::String(static_cast<juce::int64>(engine.processed.load()))+
@@ -230,7 +236,7 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         const int lead=hz*240/1000-hw-jam::conversionDelay(hz)+static_cast<int>(std::lround(offset.getValue()*hz/1000.0));
         if(lead<=jam::deviceChunk(hz)){state.setText("Audio latency too high for the selected offset.",juce::dontSendNotification);return;}
         deviceAtStart=describeDevice(d);modelAtStart=juce::File(model.getText()).getFileName();
-        sessionRole=roleToken();sessionGeneration=generation;hardwareSamples=hw;leadSamples=lead;deviceRate=hz;stopReason.clear();lastSessionStatus.clear();
+        sessionTrim=offset.getValue();sessionRole=roleToken();sessionGeneration=generation;hardwareSamples=hw;leadSamples=lead;deviceRate=hz;stopReason.clear();lastSessionStatus.clear();
         if(dirty || audioState()!=savedAudioXml)saveSettings();
         deviceChanged=false;setConfigEnabled(false,true);active=true;stopPending=false;start.setButtonText("Cancel");
         if(page==Page::setup)showPage(Page::performance);
@@ -265,7 +271,8 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
         colourIfChanged(start,juce::TextButton::buttonColourId,active?ui::edge:ui::accent);
         colourIfChanged(start,juce::TextButton::textColourOffId,active?ui::text:ui::bg);
         const bool problem=engine.gapEvents.load()!=0 || engine.late.load()!=0 || engine.clipped.load()!=0;
-        if(live && engine.playing.load())state.setText(problem?"Live / CUDA | Check diagnostics":"Live / CUDA | "+juce::String(engine.meanMs.load(),1)+" ms avg",juce::dontSendNotification);
+        const auto load=jam::loadSummary(engine,previousBacklog);
+        if(live && load.isNotEmpty())state.setText("Live / CUDA | "+load+(problem?" | Check diagnostics":""),juce::dontSendNotification);
         colourIfChanged(state,juce::Label::textColourId,live?(problem?ui::warn:ui::accent):(state.getText().startsWith("Error")||state.getText().startsWith("Input queue overflow")?ui::warn:ui::text));
         const auto now=UiClock::now();
         if(!active && !releasing && now>=audioPollAt) {
@@ -402,7 +409,7 @@ class App final : public juce::JUCEApplication {
     std::unique_ptr<Window> window;
 public:
     const juce::String getApplicationName() override{return "AI Jam";}
-    const juce::String getApplicationVersion() override{return "0.1.6";}
+    const juce::String getApplicationVersion() override{return AIJAM_VERSION_STRING;}
     bool moreThanOneInstanceAllowed() override{return false;}
     void anotherInstanceStarted(const juce::String&) override{if(window)window->toFront(true);}
     void initialise(const juce::String&) override{window=std::make_unique<Window>();}

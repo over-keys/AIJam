@@ -24,6 +24,11 @@ inline constexpr std::array<GenerationSpec,5> generationSpecs{{
 struct GenerationSettings {
     std::array<int,5> units{{14,6,36,10,30}};
     int inputSensitivity=defaultInputSensitivity;
+    int silenceSeconds=defaultSilenceSeconds;
+    bool operator==(const GenerationSettings& other) const noexcept {
+        return units==other.units && inputSensitivity==other.inputSensitivity &&
+               silenceSeconds==other.silenceSeconds;
+    }
     static int normalise(size_t i,double value) noexcept {
         const auto& s=generationSpecs[i];
         if(!std::isfinite(value))return s.initial;
