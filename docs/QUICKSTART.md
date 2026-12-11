@@ -9,13 +9,15 @@ Windows 11 x64 and an NVIDIA RTX 20/30/40/50-series GPU with a current NVIDIA dr
 3. Open the [Hugging Face model files](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF/tree/main) and review the publisher’s terms. Start with **Q8 (about 3.6 GB)**. Open `magenta-rt3-base-q8_0.gguf` and use the download button on its file page. For **F16 (about 5.7 GB)**, choose `magenta-rt3-base-f16.gguf` instead. You only need one file.
 4. Standalone: launch `AI Jam.exe`. VST3: copy the entire `AI Jam.vst3` bundle to your VST3 folder (usually `C:\Program Files\Common Files\VST3`; administrator access may be required). Rescan the host. Do not move the internal binary or DLLs out of the bundle.
 5. Click **Browse…** and select the fully downloaded `.gguf` file. In Standalone, set your ASIO device in Audio & model. Start with 48 kHz and 256 samples.
-6. Select a Style and Bass + Drums, set AI level low, then Start session. Begin playing after the status shows Waiting for input. Use headphones, and increase levels carefully.
+6. Select a Style, set AI level low, then Start session. New settings start with Drums only. Begin playing after the status shows Waiting for input. Use headphones, and increase levels carefully.
 
 ## Controls
 
-Style prompt is editable. Save a named user style to show it above the built-in styles; select Delete to remove your own styles. Advanced opens generation controls. A reasonable starting point is the upstream defaults; for a human-led rhythm section, try Style 2.0, Audio 0.8, Role 4.0, Temperature 0.8 and Top-K 20, but these are unvalidated trial settings, not optimized values. Stop before changing the generation settings.
+Style prompt is editable. Save a named user style to show it above the built-in styles; select Delete to remove your own styles. Advanced opens generation controls. A reasonable starting point is the upstream defaults; for a human-led rhythm section, try Style 2.0, Audio 0.8, Role 4.0, Temperature 0.8 and Top-K 20, but these are unvalidated trial settings, not optimized values. Stop before changing the generation settings. Sensitivity (default 50) adjusts how readily quiet input starts accompaniment.
 
-A short break continues the accompaniment; four seconds of quiet input triggers a short fade and resets the stream. This is based on a fixed -60 dBFS RMS threshold; check the instrument input gain if the session does not start. To record a standalone mix, use Record mix. This records the instrument input plus the generated accompaniment regardless of the input monitor setting.
+A short break continues the accompaniment; four seconds of quiet input triggers a short fade and resets the stream. The default Sensitivity corresponds to a -60 dBFS RMS threshold. Check input gain and Sensitivity if the session stays waiting. To record a standalone mix, use Record mix. This records the instrument input plus the generated accompaniment regardless of the input monitor setting.
+
+Press Stop session after playing. A session waiting for input can respond to conversation.
 
 ## Troubleshooting
 

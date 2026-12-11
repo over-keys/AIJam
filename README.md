@@ -1,42 +1,87 @@
 # AI Jam — Windows VST3
 
-AI Jam is a VST3 audio effect that generates accompaniment as you play. Feed it audio from a guitar, keyboard, or virtual instrument. Inference runs locally on your PC.
+AI Jamは、ギターや鍵盤などの楽器音に反応して伴奏を生成するVST3オーディオエフェクトです。楽器からの音声、またはソフト音源の出力を入力します。推論はPC上で行います。
 
-[日本語](README.ja.md) · [SYNCROOM routing (日本語)](README.ja.md#syncroomで一緒に演奏する)
+[English](README.en.md) · [SYNCROOMで一緒に演奏する](#syncroomで一緒に演奏する)
 
-## 1. What you need
+## 1. 用意するもの
 
-- **Windows 11 x64** and a 64-bit DAW or live host that supports VST3 effects.
-- **NVIDIA GeForce RTX 20/30/40/50-series GPU**. Use **driver 576.57 or later** as a starting point. The candidate includes GPU code for these series. Hardware tests were run on an RTX 5070. Model fit and real-time performance depend on your GPU. [NVIDIA driver information](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
-- **Free disk space** for the extracted ZIP and model. The Q8 model is about 3.6 GB and F16 about 5.7 GB. The ZIP includes the CUDA and Microsoft runtimes it uses. Visual Studio, CMake, Python, and the CUDA Toolkit are unnecessary. [Model publisher](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
+- **Windows 11 x64** と、64ビットのVST3対応DAWまたはライブホスト。
+- **NVIDIA GeForce RTX 20／30／40／50シリーズ**。ドライバーは **576.57以降を目安**にしてください。配布候補には各世代向けのGPUコードを収録しています。実機検証はRTX 5070で行いました。GPUによって使えるモデルやリアルタイム性能は異なります。 [NVIDIAのドライバー情報](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
+- **ZIPの展開先とモデルの空き容量**。モデル本体はQ8が約3.6 GB、F16が約5.7 GBです。CUDAとMicrosoftのランタイムはZIPに同梱されているため、Visual Studio、CMake、Python、CUDA Toolkitの導入は不要です。 [モデル配布元](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
 
-## 2. Install the effect and get a model
+## 2. プラグインとモデルを入れる
 
-1. Download the Windows **VST3** ZIP from GitHub **Releases**. You can verify it against `SHA256SUMS.txt` from the same release. Extract the entire ZIP.
-2. Close your host and copy the **entire `AI Jam.vst3` folder** into `C:\Program Files\Common Files\VST3`. Windows may require administrator permission. When updating, replace the old bundle as a unit. Open the host and rescan VST3 plugins.
-3. Open the [Hugging Face model files](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF/tree/main) and review the publisher’s terms. Start with **Q8 (about 3.6 GB)**. Open `magenta-rt3-base-q8_0.gguf` and use the download button on its file page. For **F16 (about 5.7 GB)**, choose `magenta-rt3-base-f16.gguf` instead. You only need one file.
-4. Keep the downloaded `.gguf` in a folder you will continue to use. In the steps below, click **Browse…** in AI Jam and select that file. The ZIP contains no model weights.
+1. GitHubの **Releases** からWindows **VST3** のZIPを取得します。必要に応じて同じリリースの `SHA256SUMS.txt` と照合し、ZIPをすべて展開します。
+2. ホストを終了し、展開した **`AI Jam.vst3` フォルダーごと** `C:\Program Files\Common Files\VST3` にコピーします。管理者権限が必要な場合があります。更新時は古いバンドルをフォルダーごと入れ替えます。ホストを開き、VST3を再スキャンします。
+3. [Hugging Faceのモデル一覧](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF/tree/main) を開き、配布元の条件を確認します。初回は **Q8（約3.6 GB）** の `magenta-rt3-base-q8_0.gguf` を選び、ファイルページのダウンロードボタンから保存します。F16（約5.7 GB）を使う場合は `magenta-rt3-base-f16.gguf` を選びます。どちらか一つで始められます。
+4. ダウンロードが完了した `.gguf` を、今後も使う場所に置きます。下の手順でAI Jamの **Browse…** を押し、そのファイルを選びます。モデルはZIPに含まれません。
 
-## 3. Hear your first accompaniment
+## 3. 最初の伴奏を鳴らす
 
-1. Set your host to **48 kHz and 256 samples** for the first test. 44.1 kHz also works. Choose your audio interface in the host.
-2. Insert AI Jam as an effect on an audio track with instrument input monitoring enabled, or **after a virtual instrument’s audio output**. You can also play a recorded guitar clip in real time to test the effect.
-3. Open the editor and use **Browse…** next to `GGUF model` to select the file you downloaded. Pick a **Style**, enable **Bass** and **Drums**, and start with a low **AI level**. Raise **Dry level** to hear your instrument through the same track. If you already hear it through a separate path, keep **Dry level at 0**.
-4. Click **Start session**. At **Waiting for input**, play your instrument or start playback. **Live / CUDA** and audible accompaniment confirm that the effect is working. A longer pause returns the effect to waiting, and new input resumes accompaniment automatically.
+1. ホストのオーディオ設定を **48 kHz／256 samples** にします。44.1 kHzにも対応しています。使用するオーディオインターフェースはホスト側で選びます。
+2. 楽器の入力モニターを有効にしたオーディオトラック、またはソフト音源の**音声出力の後段**に、AI Jamをエフェクトとして挿入します。手元に楽器がなければ、ギターなどの録音をトラックに置き、通常の速度で再生して試せます。
+3. エディターを開き、`GGUF model` の **Browse…** でダウンロードしたファイルを選びます。**Style** を選び、初期設定では **Drums** のみがオンです。必要に応じて他のパートを加えます。**AI level** は低めから始めます。楽器と伴奏を同じトラックで聴くなら **Dry level** を上げます。楽器を別経路ですでに聴いているなら **Dry level = 0** にします。
+4. **Start session** を押し、**Waiting for input** が出たら演奏または再生します。**Live / CUDA** に切り替わって伴奏が聴こえれば動作確認完了です。演奏を休むと待機に戻り、入力が戻れば自動で再開します。
 
-Send AI Jam’s output to your monitor or master, keeping it out of the effect’s own input. For SYNCROOM, see the [signal routing guide in the Japanese README](README.ja.md#syncroomで一緒に演奏する).
+AI Jamの出力はモニターやマスターに送ります。AI Jam自身の入力には戻さないでください。
 
-## Troubleshooting
 
-| Symptom | What to check first |
+## 設定項目
+
+| 項目 | 役割 |
 |---|---|
-| AI Jam is missing from the list | Check that the host is 64-bit, the complete `AI Jam.vst3` folder is in its scan path, and the rescan has finished. Look under audio effects. |
-| The model is missing | Select a fully downloaded `.gguf` with **Browse…**. Reselect it if an existing host project saved an outdated path. |
-| Waiting or silent | Check that the track carries audio, then check input monitoring, effect bypass, **AI level**, and output routing. Offline rendering does not generate accompaniment. If **Host audio paused** appears, resume the host’s audio processing and click **Start session** again. |
-| CUDA error or audio dropouts | Check the driver and GPU and try Q8. If **Gaps** or **Late** increase, try a larger host buffer. If the problem persists, include **Copy diagnostics**, the host name, and GPU in your report. |
+| **GGUF model** | Q8またはF16のモデルファイルを選びます。 |
+| **Style / Style prompt** | プリセットを選ぶか、伴奏の雰囲気や編成を文章で指定します。 |
+| **AI parts** | Bass／Drums／Otherから生成するパートを選びます。新規設定は **Drumsのみ** です。すべてOFFにすると自動選択になります。 |
+| **AI level / Dry level** | 伴奏と原音の音量を個別に調整します。 |
+| **Timing trim** | 伴奏の再生タイミングを微調整します。マイナスは早く、プラスは遅く再生します。 |
 
-## What has been tested
+**Advanced** はセッションを停止してから設定します。
 
-On Windows 11 x64 with an RTX 5070, Q8 generated accompaniment in a dedicated VST3 test host, and the memory-fix VST3 loaded successfully. The corrected shared engine also ran continuously for about three minutes in Standalone with F16. End-to-end tests of the corrected build in SONAR and Gig Performer / SYNCROOM, and hardware tests on other GPU series, remain pending.
+| 項目 | 役割 |
+|---|---|
+| **Style guidance** | スタイルの指定をどの程度強く反映するかを調整します。 |
+| **Audio guidance** | 入力した演奏をどの程度強く反映するかを調整します。 |
+| **Role guidance** | 選んだAIパートの指定をどの程度強く反映するかを調整します。 |
+| **Temperature** | 生成のばらつきを調整します。高いほど変化が出やすくなります。 |
+| **Top-K** | 音の生成に使う候補の数を調整します。小さいほど候補が絞られます。 |
+| **Sensitivity** | 入力を演奏として検出する感度です。0〜100、既定値は50。小さい音を拾いたいときは上げ、会話や環境音への反応を減らしたいときは下げます。 |
+| **Reset** | Advancedの項目を既定値に戻します。 |
 
-For development, see [Build instructions](docs/BUILD-CANDIDATE.md) and [Release preparation](docs/RELEASING.md). See [LICENSE](LICENSE), [NOTICE](NOTICE.md), and [Corresponding source and redistribution](docs/SOURCE-AND-LICENSES.md) for licensing and credits.
+## 演奏のコツ
+
+弾き始めはAIの伴奏が大きく揺れたり、拍から外れたりすることがあります。AIの出方に引っ張られず、自分が出したい拍やテンポでしっかり弾き続けると、AIが演奏に寄ってくることがあります。演奏中に弾き方やテンポを変えるときも同じです。画面の **Style** プリセットを変えるときは、いったん停止してから選び直します。
+
+**演奏が終わるたびに Stop session を押すことをおすすめします。** セッションを開始したままだと、無音で待機していても、マイクなどに入った会話を検出して伴奏を再開することがあります。
+
+## SYNCROOMで一緒に演奏する
+
+**AI Jamには自分の楽器音を必ず入力し、`Dry level` は必ず `0.00` にします。** 自分の楽器音は別経路で送信するため、AI Jamからも原音を出すと、相手に同じ楽器音が二重に届きます。
+
+| 役割 | 使用するプラグイン | つなぐ音 |
+|---|---|---|
+| **自分の楽器音をAI Jamへ入力する** | **AI Jam VST3**（楽器トラックから音声を送る） | **自分の楽器音** → AI Jamの入力。 |
+| **相手の音もAI Jamへ入力する（任意）** | `syncroom_vst_bridge_sub_multiout2.vst3`（受信用マルチアウト） | **相手の個別出力** → AI Jamの入力。相手の音にも反応させたい場合だけ追加します。 |
+| **SYNCROOMへ送信する** | `syncroom_vst_bridge2.vst3`（送信用ブリッジ） | **自分の楽器音 ＋ AI Jamの伴奏出力** → 送信用ブリッジの入力。 |
+
+1. 自分の楽器音を分岐し、**AI Jamの入力**と**送信用ブリッジの前で音をまとめる経路**の両方へ送ります。そこにAI Jamの伴奏出力を加え、送信用ブリッジへ入れます。
+2. 相手の演奏にもAIを反応させたい場合は、送信用ブリッジと併用して受信用マルチアウトを開き、相手の個別出力だけをAI Jamの入力に足します。相手の音を分離できない環境では、自分の楽器音だけで生成します。
+3. AI Jamの伴奏は、AI Jam自身の入力に戻さないでください。最初はAIを止めて相手に楽器音が一度だけ届くことを確認し、その後AIを開始して伴奏も届くことを確認します。
+
+受信用マルチアウトは送信用ブリッジと一緒に使います。送信用ブリッジの出力は受信音とモニター音のミックスなので、相手の個別出力には受信用マルチアウトを使ってください。 [ヤマハ公式マニュアル「VST連携機能の使用方法」](https://syncroom.yamaha.com/v2/play/manual/index_pc.html)
+
+## 困ったとき
+
+| 症状 | 最初に確認すること |
+|---|---|
+| AI Jamが一覧に出ない | 64ビットのVST3ホストか、`AI Jam.vst3` がフォルダーごと配置されているかを確認し、再スキャンします。エフェクト一覧を探してください。 |
+| モデルが見つからない | **Browse…** でダウンロードが完了した `.gguf` を選びます。DAWプロジェクトに保存された旧パスは選び直してください。 |
+| 待機のまま、または無音 | トラックに実際の音声が届いているか、入力モニター、エフェクトのバイパス、**AI level**、出力先を確認します。オフライン書き出しでは伴奏を生成しません。**Host audio paused** が出たらホストの音声処理を再開し、もう一度 **Start session** を押します。 |
+| CUDAエラー、音切れ | ドライバーとGPUを確認し、Q8で試します。**Gaps** や **Late** が増える場合は、ホストのバッファーを大きくして再確認します。改善しなければ **Copy diagnostics** の内容とホスト名・GPU名を添えて報告してください。 |
+
+## 動作確認の範囲
+
+Windows 11 x64／RTX 5070で、検証用VST3ホストによるQ8の伴奏生成と、メモリ対策版VST3のロードを確認しています。修正済みの共通エンジンはStandalone＋F16で約3分の連続生成を確認しました。SONAR、Gig Performer／SYNCROOMでの修正版の通し試験と、他のGPU世代での実機試験は未完了です。
+
+開発者向けは [ビルド手順](docs/BUILD-CANDIDATE.md) と [公開手順](docs/RELEASING.md) を参照してください。ライセンスと帰属は [LICENSE](LICENSE)、[NOTICE](NOTICE.md)、[対応ソースと配布条件](docs/SOURCE-AND-LICENSES.md) に記載しています。

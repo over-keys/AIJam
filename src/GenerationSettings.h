@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "InputGate.h"
 
 namespace jam {
 struct GenerationSpec {
@@ -22,6 +23,7 @@ inline constexpr std::array<GenerationSpec,5> generationSpecs{{
 }};
 struct GenerationSettings {
     std::array<int,5> units{{14,6,36,10,30}};
+    int inputSensitivity=defaultInputSensitivity;
     static int normalise(size_t i,double value) noexcept {
         const auto& s=generationSpecs[i];
         if(!std::isfinite(value))return s.initial;

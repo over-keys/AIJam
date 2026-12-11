@@ -12,7 +12,7 @@
 namespace {
 struct Settings {
     juce::String path{jam::defaultDownloadedModel()}, prompt{jam::builtinStyles[0].prompt};
-    unsigned parts=3;
+    unsigned parts=jam::defaultRoleMask;
     double trim=0;
     jam::GenerationSettings generation;
 };
@@ -76,7 +76,7 @@ public:
     }
     void setStateInformation(const void* data,int size)override{
         auto root=getXmlFromBinary(data,size);if(!root||!root->hasTagName("AIJAM_VST3"))return;
-        runtime.stop();Settings s;s.path=root->getStringAttribute("model");s.prompt=root->getStringAttribute("prompt",s.prompt);s.parts=jam::validRoleMask(root->getIntAttribute("parts",3));auto trim=root->getDoubleAttribute("trim");s.trim=std::isfinite(trim)?juce::jlimit(-80.,80.,trim):0.;s.generation=readGeneration(*root);setSettings(std::move(s));
+        runtime.stop();Settings s;s.path=root->getStringAttribute("model");s.prompt=root->getStringAttribute("prompt",s.prompt);s.parts=jam::validRoleMask(root->getIntAttribute("parts",jam::defaultRoleMask));auto trim=root->getDoubleAttribute("trim");s.trim=std::isfinite(trim)?juce::jlimit(-80.,80.,trim):0.;s.generation=readGeneration(*root);setSettings(std::move(s));
         if(auto* p=root->getChildByName("PARAMETERS"))params.replaceState(juce::ValueTree::fromXml(*p));
     }
 };

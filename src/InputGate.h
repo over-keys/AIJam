@@ -2,8 +2,13 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cmath>
 
 namespace jam {
+inline constexpr int defaultInputSensitivity=50;
+inline int normaliseInputSensitivity(double value) noexcept {
+    return std::isfinite(value) ? static_cast<int>(std::lround(std::clamp(value,0.0,100.0))) : defaultInputSensitivity;
+}
 // One decision per 40 ms device frame. Both sample rates use the same timing.
 struct GateDecision {
     bool generate=false, first=false, last=false;
@@ -12,8 +17,12 @@ struct GateDecision {
 class InputGate {
     int quiet=0, level=5;
     bool playing=false;
+    double thresholdSquared=1e-6; // -60 dBFS stereo RMS at the default
 public:
-    static constexpr double thresholdSquared=1e-6; // -60 dBFS stereo RMS
+    void setSensitivity(int sensitivity) noexcept {
+        // 0, 50, 100 map to -40, -60, -80 dBFS respectively.
+        thresholdSquared=std::pow(10.0,(-40.0-0.4*std::clamp(sensitivity,0,100))/10.0);
+    }
     static constexpr int holdBlocks=100, fadeBlocks=5; // 4 s + 200 ms
     void reset() noexcept { quiet=0; level=fadeBlocks; playing=false; }
     GateDecision update(double meanSquare) noexcept {

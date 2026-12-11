@@ -13,6 +13,13 @@ int main(){
     for(int i=0;i<100;++i)assert(!gate.update(0).last);
     for(int i=0;i<5;++i){auto d=gate.update(0);assert(d.fadeTo==4-i&&d.last==(i==4));}
     assert(!gate.update(0).generate);assert(gate.update(.01).first);
+    gate.setSensitivity(0);gate.reset();
+    assert(!gate.update(1e-6).generate);
+    assert(gate.update(2e-4).first);
+    gate.setSensitivity(100);gate.reset();
+    assert(!gate.update(0).generate);
+    assert(gate.update(2e-8).first);
+    assert(jam::normaliseInputSensitivity(-1)==0&&jam::normaliseInputSensitivity(101)==100);
     auto engine=std::make_unique<jam::Engine>();auto& e=*engine;
     for(int hz:{48000,44100}){
         int n=jam::deviceChunk(hz), lead=hz*240/1000;
@@ -48,5 +55,14 @@ int main(){
         assert(e.playing&&e.processed==processed+12&&e.gapEvents==0&&e.late==0&&e.clipped==0);
         e.stop();waitFor([&]{return e.finished.load();});assert(e.modelLoads==1);
     }
-    std::cout<<"PASS: silence, onset, short break, fade, automatic reset/restart, unchanged scheduling, role, model reuse, both rates\n";
+    jam::Config sensitive{"model","jazz","drums"};sensitive.generation.inputSensitivity=100;
+    e.start(sensitive);waitFor([&]{return e.ready.load();});
+    std::array<float,jam::chunk> quietInput{},left{},right{};
+    quietInput.fill(0.0005f);
+    const float* inputs[]={quietInput.data(),quietInput.data()};float* outputs[]={left.data(),right.data()};
+    e.process(inputs,2,outputs,2,jam::chunk);waitFor([&]{return e.consumed.load()>0;});
+    assert(e.playing&&mockRole=="drums");
+    assert(mockOptions.count("input_sensitivity")==0);
+    e.stop();waitFor([&]{return e.finished.load();});
+    std::cout<<"PASS: sensitivity, silence, onset, short break, fade, automatic reset/restart, unchanged scheduling, role, model reuse, both rates\n";
 }

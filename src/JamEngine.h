@@ -248,7 +248,7 @@ public:
         if(!finished.load(std::memory_order_acquire)) throw std::logic_error("Stream still active");
         if(quitting) throw std::logic_error("Engine is shutting down");
         sampleRate=cfg.deviceRate; blockFrames=deviceChunk(sampleRate); input.reset(); playback.reset(); playback.resetClock(); captured=0; clock=0;
-        gaps.reset(0); inputGate.reset(); expected.reset(); inputEnergy=0; leadSamples=cfg.leadSamples;
+        gaps.reset(0); inputGate.setSensitivity(cfg.generation.inputSensitivity); inputGate.reset(); expected.reset(); inputEnergy=0; leadSamples=cfg.leadSamples;
         playing=false; consumed=0;
         wetGain.value=0; dryGain.value=0;
         overflow=false; ready=false; finished=false; stopRequested=false;

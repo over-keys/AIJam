@@ -118,7 +118,7 @@ class MainComponent final : public juce::Component, private juce::AudioIODeviceC
             auto number=[&](const char* key,double fallback){const auto v=root->getDoubleAttribute(key,fallback);return std::isfinite(v)?v:fallback;};
             model.setText(root->getStringAttribute("model"),false);
             prompt.setText(root->getStringAttribute("prompt",prompt.getText()),false);
-            role.setMask(root->getIntAttribute("parts",3));
+            role.setMask(root->getIntAttribute("parts",jam::defaultRoleMask));
             wet.setValue(number("wet",0.8),juce::dontSendNotification);
             dry.setValue(number("dry",0),juce::dontSendNotification);
             offset.setValue(number("offset",0),juce::dontSendNotification);
