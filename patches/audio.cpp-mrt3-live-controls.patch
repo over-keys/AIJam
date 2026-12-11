@@ -1,0 +1,220 @@
+diff --git a/include/audiocpp.h b/include/audiocpp.h
+--- a/include/audiocpp.h
++++ b/include/audiocpp.h
+@@ -559,6 +559,13 @@
+ AUDIOCPP_API audiocpp_status audiocpp_stream_start(audiocpp_session * session,
+                                                    const audiocpp_request * request);
+ 
++/* AI Jam extension: update the complete MRT3 role/guidance/sampling option
++ * snapshot between pushes on the session-owning thread. The live stream,
++ * previous tokens, codec, attention cache and RNG are preserved.
++ * Requires positive temperature; text, seed and other options are unchanged. */
++AUDIOCPP_API audiocpp_status audiocpp_stream_update_mrt3_controls(
++    audiocpp_session * session, const audiocpp_request * request);
++
+ /* Feeds one chunk and returns the event it produced. out_event may be NULL if
+  * the caller only wants the final result. */
+ AUDIOCPP_API audiocpp_status audiocpp_stream_push(audiocpp_session * session,
+diff --git a/include/engine/framework/runtime/session.h b/include/engine/framework/runtime/session.h
+--- a/include/engine/framework/runtime/session.h
++++ b/include/engine/framework/runtime/session.h
+@@ -331,6 +331,13 @@
+     virtual TaskResult finalize() = 0;
+ };
+ 
++// Optional capability; other streaming sessions keep their existing interface.
++class ILiveMrt3Controls {
++public:
++    virtual ~ILiveMrt3Controls() = default;
++    virtual void update_live_controls(const TaskRequest & request) = 0;
++};
++
+ SessionPreparationRequest build_preparation_request(const AudioBuffer & audio);
+ SessionPreparationRequest build_preparation_request(const TaskRequest & request);
+ std::vector<TaskRequest> chunk_text_request(const TaskRequest & request, int64_t codepoint_budget);
+diff --git a/include/engine/models/magenta_realtime_3/runtime.h b/include/engine/models/magenta_realtime_3/runtime.h
+--- a/include/engine/models/magenta_realtime_3/runtime.h
++++ b/include/engine/models/magenta_realtime_3/runtime.h
+@@ -24,6 +24,7 @@
+                          engine::assets::TensorStorageType storage);
+     ~AccompanimentRuntime();
+     void reset(const SamplingOptions & options);
++    void update_sampling(const SamplingOptions & options);
+     std::array<int32_t, 12> step(const std::array<int32_t, 12> & style,
+                                const std::array<int32_t, 8> & audio,
+                                const std::array<int32_t, 4> & controls);
+diff --git a/src/models/magenta_realtime_3/session.cpp b/src/models/magenta_realtime_3/session.cpp
+--- a/src/models/magenta_realtime_3/session.cpp
++++ b/src/models/magenta_realtime_3/session.cpp
+@@ -29,7 +29,8 @@
+ 
+ class MagentaSession final : public runtime::RuntimeSessionBase,
+                              public runtime::IOfflineVoiceTaskSession,
+-                             public runtime::IStreamingVoiceTaskSession {
++                             public runtime::IStreamingVoiceTaskSession,
++                             public runtime::ILiveMrt3Controls {
+ public:
+     MagentaSession(runtime::TaskSpec task, runtime::SessionOptions options,
+                    std::shared_ptr<const MagentaAssets> assets,
+@@ -108,6 +109,15 @@
+         if (live_audio_) masked_frames_ = 0;
+     }
+ 
++    void update_live_controls(const runtime::TaskRequest & request) override {
++        if (!active_ || !live_audio_) throw std::runtime_error("MRT3 live control update requires an active audio stream");
++        const auto next = parse_controls(request);
++        const auto sampling = parse_sampling(request);
++        if (sampling.temperature <= 0) throw std::runtime_error("MRT3 live updates require positive temperature");
++        decoder_->update_sampling(sampling);
++        controls_ = next;
++    }
++
+     void set_stream_event_sink(runtime::StreamEventCallback sink) override { sink_ = std::move(sink); }
+ 
+     runtime::StreamEvent process_audio_chunk(const runtime::AudioChunk & chunk) override {
+@@ -175,27 +185,9 @@
+         runtime::validate_spec_backed_request_options(request.options, request.option_arrays, *contract_, "Magenta RealTime 3");
+         reset();
+         wall_start_ = std::chrono::steady_clock::now();
+-        SamplingOptions sampling;
+-        sampling.temperature = runtime::parse_finite_float_option(request.options, {"temperature"}).value_or(1.0F);
+-        sampling.top_k = runtime::parse_int_option(request.options, {"top_k"}).value_or(30);
++        auto sampling = parse_sampling(request);
+         sampling.seed = runtime::parse_u32_option(request.options, {"seed"}).value_or(0);
+-        if (sampling.temperature < 0 || sampling.top_k < 0 || sampling.top_k > 1024)
+-            throw std::runtime_error("Magenta temperature must be nonnegative and top_k must be in [0,1024]");
+-        const double scales[] = {
+-            runtime::parse_finite_float_option(request.options, {"guidance_scale"}).value_or(1.4F),
+-            runtime::parse_finite_float_option(request.options, {"audio_guidance_scale"}).value_or(0.6F),
+-            runtime::parse_finite_float_option(request.options, {"role_guidance_scale"}).value_or(3.6F)};
+-        if (scales[0] < -1 || scales[0] > 4 || scales[1] < 0 || scales[1] > 2 || scales[2] < -1 || scales[2] > 4)
+-            throw std::runtime_error("Magenta guidance out of range: style/role [-1,4], audio [0,2]");
+-        const std::array<std::string, 8> roles = {"masked", "bass", "drums", "other", "bass+drums",
+-                                                "bass+other", "drums+other", "bass+drums+other"};
+-        const auto role = runtime::find_option(request.options, {"target_role"}).value_or("masked");
+-        const auto found = std::find(roles.begin(), roles.end(), role);
+-        if (found == roles.end()) throw std::runtime_error("Invalid Magenta target_role: " + role);
+-        controls_ = {static_cast<int32_t>(found - roles.begin()) - 1,
+-                     static_cast<int32_t>(std::nearbyint((scales[0] + 1) / 0.2)),
+-                     static_cast<int32_t>(std::nearbyint(scales[1] / 0.1)),
+-                     static_cast<int32_t>(std::nearbyint((scales[2] + 1) / 0.2))};
++        controls_ = parse_controls(request);
+         const int levels = runtime::parse_int_option(request.options, {"style_rvq_levels"}).value_or(6);
+         if (levels < 0 || levels > 12) throw std::runtime_error("Magenta style_rvq_levels must be in [0,12]");
+         style_.fill(-1);
+@@ -234,6 +226,33 @@
+         active_ = true;
+     }
+ 
++    static SamplingOptions parse_sampling(const runtime::TaskRequest & request) {
++        SamplingOptions sampling;
++        sampling.temperature = runtime::parse_finite_float_option(request.options, {"temperature"}).value_or(1.0F);
++        sampling.top_k = runtime::parse_int_option(request.options, {"top_k"}).value_or(30);
++        if (sampling.temperature < 0 || sampling.top_k < 0 || sampling.top_k > 1024)
++            throw std::runtime_error("Magenta temperature must be nonnegative and top_k must be in [0,1024]");
++        return sampling;
++    }
++
++    static std::array<int32_t, 4> parse_controls(const runtime::TaskRequest & request) {
++        const double scales[] = {
++            runtime::parse_finite_float_option(request.options, {"guidance_scale"}).value_or(1.4F),
++            runtime::parse_finite_float_option(request.options, {"audio_guidance_scale"}).value_or(0.6F),
++            runtime::parse_finite_float_option(request.options, {"role_guidance_scale"}).value_or(3.6F)};
++        if (scales[0] < -1 || scales[0] > 4 || scales[1] < 0 || scales[1] > 2 || scales[2] < -1 || scales[2] > 4)
++            throw std::runtime_error("Magenta guidance out of range: style/role [-1,4], audio [0,2]");
++        const std::array<std::string, 8> roles = {"masked", "bass", "drums", "other", "bass+drums",
++                                                "bass+other", "drums+other", "bass+drums+other"};
++        const auto role = runtime::find_option(request.options, {"target_role"}).value_or("masked");
++        const auto found = std::find(roles.begin(), roles.end(), role);
++        if (found == roles.end()) throw std::runtime_error("Invalid Magenta target_role: " + role);
++        return {static_cast<int32_t>(found - roles.begin()) - 1,
++                     static_cast<int32_t>(std::nearbyint((scales[0] + 1) / 0.2)),
++                     static_cast<int32_t>(std::nearbyint(scales[1] / 0.1)),
++                     static_cast<int32_t>(std::nearbyint((scales[2] + 1) / 0.2))};
++    }
++
+     static void validate_audio(int rate, int channels, const std::vector<float> & samples) {
+         if (rate <= 0 || (channels != 1 && channels != 2))
+             throw std::runtime_error("Magenta input requires a positive sample rate and mono or stereo audio");
+diff --git a/src/models/magenta_realtime_3/runtime.cpp b/src/models/magenta_realtime_3/runtime.cpp
+--- a/src/models/magenta_realtime_3/runtime.cpp
++++ b/src/models/magenta_realtime_3/runtime.cpp
+@@ -194,6 +194,7 @@
+ 
+     void reset(const SamplingOptions & options) {
+         frames_ = 0; codes_.fill(0); graph_.clear_persistent();
++        sampling_inverse_ = 0.0F; sampling_rank_ = -1;
+         const int32_t positions[12] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+         ggml_backend_tensor_set(depth_positions_, positions, 0, sizeof(positions));
+         std::vector<float> weighting(static_cast<size_t>(config_.window + 1));
+@@ -202,14 +203,20 @@
+                 config_.temporal_dropout_rate - std::pow(config_.temporal_dropout_alpha, static_cast<float>(config_.window - i)));
+         }
+         ggml_backend_tensor_set(distance_weights_, weighting.data(), 0, weighting.size() * sizeof(float));
+-        if (!greedy_) {
+-            const float inverse = 1.0F / options.temperature;
+-            const int32_t rank = options.top_k == 0 ? 1023 : options.top_k - 1;
+-            ggml_backend_tensor_set(temperature_, &inverse, 0, sizeof(inverse));
+-            ggml_backend_tensor_set(rank_, &rank, 0, sizeof(rank));
+-        }
++        if (!greedy_) set_sampling(options);
+     }
+ 
++    void set_sampling(const SamplingOptions & options) {
++        if (greedy_ || options.temperature <= 0)
++            throw std::runtime_error("Cannot change MRT3 sampling mode without resetting");
++        const float inverse = 1.0F / options.temperature;
++        const int32_t rank = options.top_k == 0 ? 1023 : options.top_k - 1;
++        if (inverse != sampling_inverse_) ggml_backend_tensor_set(temperature_, &inverse, 0, sizeof(inverse));
++        if (rank != sampling_rank_) ggml_backend_tensor_set(rank_, &rank, 0, sizeof(rank));
++        sampling_inverse_ = inverse;
++        sampling_rank_ = rank;
++    }
++
+     std::array<int32_t, 12> run(const std::array<int32_t, 12> & style,
+                               const std::array<int32_t, 8> & audio,
+                               const std::array<int32_t, 4> & controls, std::mt19937 & rng) {
+@@ -325,6 +332,8 @@
+     const FrameWeights & weights_;
+     const MagentaConfig & config_;
+     bool greedy_;
++    float sampling_inverse_ = 0.0F;
++    int32_t sampling_rank_ = -1;
+     core::PreparedGraph graph_;
+     modules::StreamingFrameAttentionCache cache_;
+     ggml_tensor * previous_ = nullptr, *style_ = nullptr, *controls_ = nullptr;
+@@ -361,6 +370,10 @@
+     if (!p.graphs[mode]) p.graphs[mode] = std::make_unique<FrameGraph>(p.execution, p.weights, p.assets->config, mode == 0);
+     p.current = p.graphs[mode].get(); p.current->reset(options);
+ }
++void AccompanimentRuntime::update_sampling(const SamplingOptions & options) {
++    if (!impl_->current) throw std::runtime_error("MRT3 sampling update requires an active graph");
++    impl_->current->set_sampling(options);
++}
+ std::array<int32_t, 12> AccompanimentRuntime::step(const std::array<int32_t, 12> & style,
+     const std::array<int32_t, 8> & audio, const std::array<int32_t, 4> & controls) {
+     if (!impl_->current) throw std::runtime_error("Magenta RealTime 3 requires stream reset before generation");
+diff --git a/src/capi/audiocpp.cpp b/src/capi/audiocpp.cpp
+--- a/src/capi/audiocpp.cpp
++++ b/src/capi/audiocpp.cpp
+@@ -1396,6 +1396,20 @@
+     });
+ }
+ 
++audiocpp_status audiocpp_stream_update_mrt3_controls(audiocpp_session * session,
++                                                     const audiocpp_request * request) {
++    if (session == nullptr || request == nullptr)
++        return fail(AUDIOCPP_ERR_INVALID_ARGUMENT, "session and request must be non-null");
++    { const audiocpp_status s = require_streaming(session); if (s != AUDIOCPP_OK) return s; }
++    return guard([&] {
++        auto * controls = dynamic_cast<rt::ILiveMrt3Controls *>(session->session.get());
++        if (controls == nullptr)
++            return fail(AUDIOCPP_ERR_NOT_AVAILABLE, "session does not support MRT3 live controls");
++        controls->update_live_controls(request->request);
++        return AUDIOCPP_OK;
++    });
++}
++
+ audiocpp_status audiocpp_stream_push(audiocpp_session * session,
+                                      const float * samples,
+                                      size_t frames,

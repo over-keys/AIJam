@@ -11,7 +11,7 @@ struct audiocpp_model_config {const char* family_hint; const char* config_id; co
 struct audiocpp_backend_config {const char* backend; int device,threads;};
 enum audiocpp_status {AUDIOCPP_OK,AUDIOCPP_ERR_NOT_AVAILABLE,AUDIOCPP_ERR_RUNTIME};
 enum audiocpp_stream_input_kind {AUDIOCPP_STREAM_INPUT_AUDIO_CHUNKS}; enum audiocpp_stream_output_kind {AUDIOCPP_STREAM_OUTPUT_PULL_EVENTS};
-inline int mockLoads=0,mockSessions=0,mockStarts=0,mockResets=0,mockFreed=0; inline bool mockFail=false;
+inline int mockLoads=0,mockSessions=0,mockStarts=0,mockResets=0,mockFreed=0,mockUpdates=0; inline bool mockFail=false;
 inline std::atomic<bool> mockBlockFree{false}, mockFreeEntered{false};
 inline std::string mockRole;
 inline std::map<std::string,std::string> mockOptions;
@@ -34,6 +34,7 @@ inline audiocpp_status audiocpp_request_set_audio(audiocpp_request*,const float*
 inline audiocpp_status audiocpp_request_set_text(audiocpp_request*,const char*,const char*){return AUDIOCPP_OK;}
 inline audiocpp_status audiocpp_request_set_option(audiocpp_request* r,const char* key,const char* value){if(std::string(key)=="target_role")r->role=value;r->options[key]=value;return AUDIOCPP_OK;}
 inline audiocpp_status audiocpp_stream_start(audiocpp_session* p,const audiocpp_request* r){if(p->active||mockFail)return AUDIOCPP_ERR_RUNTIME;p->active=true;p->frames=0;mockRole=r->role;mockOptions=r->options;++mockStarts;p->amplitude=(mockStarts%2)?0.5f:0.25f;return AUDIOCPP_OK;}
+inline audiocpp_status audiocpp_stream_update_mrt3_controls(audiocpp_session* p,const audiocpp_request* r){if(!p->active)return AUDIOCPP_ERR_RUNTIME;mockRole=r->role;mockOptions=r->options;++mockUpdates;return AUDIOCPP_OK;}
 inline audiocpp_status audiocpp_stream_policy(audiocpp_session*,audiocpp_stream_input_kind* i,audiocpp_stream_output_kind* o,int64_t*,double*){*i=AUDIOCPP_STREAM_INPUT_AUDIO_CHUNKS;*o=AUDIOCPP_STREAM_OUTPUT_PULL_EVENTS;return AUDIOCPP_OK;}
 inline audiocpp_status audiocpp_stream_reset(audiocpp_session* p){p->active=false;++mockResets;return AUDIOCPP_OK;}
 inline audiocpp_status audiocpp_stream_push(audiocpp_session* p,const float* input,size_t n,int,int channels,int64_t start,audiocpp_event** e){if(!p->active)return AUDIOCPP_ERR_RUNTIME;mockStartSample=start;if(n&&channels==2){mockInputL=input[0];mockInputR=input[1];}*e=new audiocpp_event{p->frames++>0,p->amplitude};return AUDIOCPP_OK;}

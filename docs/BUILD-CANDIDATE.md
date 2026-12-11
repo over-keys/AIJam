@@ -2,7 +2,7 @@
 
 Use the x64 developer shell from a licensed Visual Studio Community 2022 installation, together with CMake, Git, CUDA 12.9 Update 1 and JUCE 8.0.12. Use that Community installation's x64 REDIST files for packaging.
 
-1. Check out audio.cpp at `df0646611218c71a6684fceaf0e8408b7d46deb4`. Apply `patches/audio.cpp-mrt3-live-events-only.patch`, or verify that the patch is already applied. Configure an isolated engine build of the `audiocpp` target in Release.
+1. Check out audio.cpp at `df0646611218c71a6684fceaf0e8408b7d46deb4`. Apply `patches/audio.cpp-mrt3-live-events-only.patch` followed by `patches/audio.cpp-mrt3-live-controls.patch`, or verify both are already applied. Rebuild the engine and VST3 together (the new plugin requires the added C API). Configure an isolated engine build of the `audiocpp` target in Release.
 
 ```powershell
 cmake -S $audioCpp -B $engine -G Ninja -DCMAKE_BUILD_TYPE=Release `

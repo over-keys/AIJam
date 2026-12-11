@@ -1,6 +1,7 @@
 #pragma once
 #include "Resampler.h"
 #include "GenerationSettings.h"
+#include "Roles.h"
 #include <audiocpp.h>
 #include <thread>
 #include <mutex>
@@ -35,6 +36,7 @@ using ::audiocpp_stream_policy;
 using ::audiocpp_stream_push;
 using ::audiocpp_stream_reset;
 using ::audiocpp_stream_start;
+using ::audiocpp_stream_update_mrt3_controls;
 #endif
 struct Config { std::string path, prompt, role; int leadSamples = 11520; int deviceRate = rate; GenerationSettings generation{}; };
 class Engine {
@@ -42,6 +44,8 @@ class Engine {
     std::mutex commandMutex;
     std::condition_variable commandReady;
     std::optional<Config> nextConfig;
+    struct LiveControls { unsigned parts; GenerationSettings generation; };
+    std::optional<LiveControls> pendingControls; // commandMutex; never accessed by audio callback
     bool quitting=false, releaseRequested=false;
     std::mutex statusMutex;
     std::string message="Stopped";
@@ -136,6 +140,22 @@ class Engine {
                             playing.store(true,std::memory_order_release);
                         }
                         auto t=std::chrono::steady_clock::now();
+                        // Coalesce UI changes and apply only on the session-owning worker.
+                        std::optional<LiveControls> update;
+                        {
+                            std::lock_guard<std::mutex> lock(commandMutex);
+                            update=std::exchange(pendingControls,std::nullopt);
+                        }
+                        if(update) {
+                            const auto role=roleToken(update->parts);
+                            check(::jam::audiocpp_request_set_option(request.get(),"target_role",role.data()));
+                            for(size_t i=0;i<generationSpecs.size();++i) {
+                                const auto value=update->generation.option(i);
+                                check(::jam::audiocpp_request_set_option(request.get(),generationSpecs[i].key,value.c_str()));
+                            }
+                            // Keep this same request for automatic silence/restart.
+                            check(::jam::audiocpp_stream_update_mrt3_controls(session.get(),request.get()));
+                        }
                         audiocpp_event* rawEvent=nullptr;
                         const float* modelPCM=b.pcm.data();
                         if(toModel) { toModel->convert(modelPCM,modelInput.data()); modelPCM=modelInput.data(); }
@@ -255,6 +275,7 @@ public:
         lastMs=0; peakMs=0; meanMs=0; p95Ms=0; late=0; missing=0; gapEvents=0;
         processed=0; slow=0; clipped=0; inputPeak=0; aiPeak=0; inputBacklog=0; maxBacklog=0;
         status("Starting...");
+        pendingControls.reset();
         nextConfig.emplace(std::move(cfg)); commandReady.notify_one();
     }
     // Only between streams, after the device callback has been detached.
@@ -266,6 +287,12 @@ public:
         finished.store(false,std::memory_order_release);
         releaseRequested=true; commandReady.notify_one();
         return true;
+    }
+    // Non-audio callers only; the worker applies the newest complete snapshot.
+    void updateLiveControls(unsigned parts,const GenerationSettings& generation) {
+        std::lock_guard<std::mutex> lock(commandMutex);
+        if(!finished.load()&&!stopRequested.load()&&!quitting)
+            pendingControls=LiveControls{parts,generation};
     }
     void stop() noexcept { stopRequested=true; }
     std::string getStatus(){ std::lock_guard<std::mutex> lock(statusMutex); return message; }
