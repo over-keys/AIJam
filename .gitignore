@@ -1,0 +1,10 @@
+/deps/
+/build-*/
+/dist/
+/.vs/
+*.gguf
+*.gguf.part
+*.gguf.*.part
+*.wav
+*.user
+*.suo

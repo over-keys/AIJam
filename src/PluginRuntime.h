@@ -1,0 +1,120 @@
+#pragma once
+#include "JamEngine.h"
+#include <mutex>
+
+namespace jam {
+// Live host adapter. The host owns the device clock. No hardware latency is
+// subtracted: input and output use the same host sample timeline.
+inline constexpr float pluginDefaultDry=0.f;
+inline int pluginLead(int hz, double trimMs) noexcept {
+    return hz*240/1000-conversionDelay(hz)+static_cast<int>(std::lround(trimMs*hz/1000.0));
+}
+class PluginRuntime {
+    std::mutex commands; // non-audio callers only
+    std::atomic<bool> gate{false};
+    std::atomic<unsigned> callbacks{0};
+    std::atomic<unsigned> epoch{0};
+    std::atomic<int> hz{0};
+    struct CallbackGuard {
+        std::atomic<unsigned>& count;
+        explicit CallbackGuard(std::atomic<unsigned>& c):count(c){++count;}
+        ~CallbackGuard(){--count;}
+    };
+    void quiesce() {
+        gate=false;
+        while(callbacks.load()!=0) std::this_thread::yield();
+    }
+    Gain dryGain{pluginDefaultDry}; // independent of engine's wet ramp; dry signal never reset on Start
+    float tailL=0,tailR=0;
+    int tailLeft=0;
+    bool wasLive=false;
+    using Clock=std::chrono::steady_clock;
+    std::atomic<unsigned> runId{0};
+    unsigned lastRun=0; // callback-owned continuity state
+    Clock::time_point lastCallback{};
+    int lastBlock=0;
+    bool observedLive=false;
+public:
+    Engine engine;
+    std::atomic<bool> hostInterrupted{false};
+    int sampleRate() const noexcept {return hz.load();}
+    bool armed() const noexcept {return gate.load()&&!engine.finished.load();}
+    void stop() noexcept {++epoch;gate=false;engine.stop();}
+    void prepare(int sampleRate) noexcept {hz=0;stop();hz=supportedRate(sampleRate)?sampleRate:0;}
+    void release() noexcept {hz=0;stop();}
+    bool start(Config cfg, double trimMs) {
+        std::lock_guard<std::mutex> lock(commands);
+        const auto e=epoch.load(); const auto r=hz.load();
+        if(!supportedRate(r)||!engine.finished.load()) return false;
+        quiesce();
+        if(epoch.load()!=e||hz.load()!=r) return false;
+        cfg.deviceRate=r;cfg.leadSamples=pluginLead(r,trimMs);
+        engine.dry=0;engine.start(std::move(cfg));
+        hostInterrupted=false; ++runId;
+        gate=true;
+        if(epoch.load()!=e||hz.load()!=r){gate=false;engine.stop();return false;}
+        return true;
+    }
+    bool unload() {std::lock_guard<std::mutex> lock(commands);if(!engine.finished.load())return false;quiesce();return engine.releaseModel();}
+    // Host provides one or two input channels and two output channels, in place.
+    // No allocation, mutex, waiting or GPU calls here. Float host signals retain
+    // headroom; only the existing wet engine applies its own safety limiter.
+    void process(float* l,float* r,int n,int inputs,float dry,bool bypass,
+                 Clock::time_point now=Clock::now()) noexcept {
+        if(n<=0)return;
+        CallbackGuard guard(callbacks);
+        dry=std::isfinite(dry)?std::clamp(dry,0.f,1.f):0.f;
+        if(bypass)stop();
+        const int sampleHz=hz.load();
+        bool active=gate.load()&&!engine.finished.load()&&!bypass&&supportedRate(sampleHz);
+        const bool live=active&&engine.ready.load();
+        const auto currentRun=runId.load();
+        // Some hosts suspend callbacks without calling release/reset. Never play
+        // old scheduled accompaniment after a substantial pause. Normal musical
+        // silence still has continuous audio callbacks and does not trigger this.
+        const bool interrupted=live&&observedLive&&currentRun==lastRun&&
+            now-lastCallback>std::chrono::milliseconds(500)+std::chrono::duration<double>(static_cast<double>(lastBlock)/sampleHz);
+        if(interrupted){hostInterrupted=true;stop();active=false;}
+        observedLive=live&&!interrupted;
+        if(observedLive){lastCallback=now;lastBlock=n;lastRun=currentRun;}
+        if(!active&&wasLive)tailLeft=std::max(1,sampleHz/200);
+        wasLive=active;
+        if(bypass||interrupted){
+            tailLeft=0;tailL=tailR=0;
+            // A bypass callback must not leak the human mix into a wet-only send.
+            // A host that bypasses the plugin externally is outside our control.
+            if(bypass)dryGain.value=dry;
+        }
+        if(dry==0.f&&dryGain.value==0.f){
+            if(active){
+                // Engine reads both input samples before writing each output
+                // sample. In-place wet-only processing avoids scratch and mixing.
+                const float* ins[]={l,inputs==2?r:l};float* outs[]={l,r};
+                engine.process(ins,2,outs,2,n);
+                tailL=l[n-1];tailR=r[n-1];tailLeft=0;
+                return;
+            }
+            if(tailLeft==0){std::fill_n(l,n,0.f);std::fill_n(r,n,0.f);return;}
+        }
+        constexpr int capacity=256;
+        std::array<float,capacity> wetL{},wetR{};
+        for(int off=0;off<n;off+=capacity){
+            int count=std::min(capacity,n-off);
+            if(active){
+                const float* ins[]={l+off,inputs==2?r+off:l+off};float* outs[]={wetL.data(),wetR.data()};
+                engine.process(ins,2,outs,2,count);
+            } else {std::fill_n(wetL.data(),count,0.f);std::fill_n(wetR.data(),count,0.f);}
+            for(int i=0;i<count;++i){
+                float a=l[off+i],b=inputs==2?r[off+i]:a;
+                if(!std::isfinite(a))a=0;
+                if(!std::isfinite(b))b=0;
+                const float d=dryGain.next(dry,sampleHz>0?sampleHz:rate);
+                float wL=wetL[i],wR=wetR[i];
+                if(active){tailL=wL;tailR=wR;tailLeft=0;}
+                else if(tailLeft>0){const float f=static_cast<float>(tailLeft--)/std::max(1,sampleHz/200);wL=tailL*f;wR=tailR*f;}
+                l[off+i]=a*d+wL;r[off+i]=b*d+wR;
+            }
+        }
+    }
+};
+}

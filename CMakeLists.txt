@@ -1,0 +1,42 @@
+cmake_minimum_required(VERSION 3.24)
+project(AIJam VERSION 0.5.2 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT WIN32)
+  message(FATAL_ERROR "This standalone host targets Windows. See tests/ for portable core tests.")
+endif()
+set(AUDIOCPP_SOURCE "" CACHE PATH "audio.cpp checkout")
+set(AUDIOCPP_BIN "" CACHE PATH "Folder containing audiocpp.dll and audiocpp.lib")
+find_path(AUDIOCPP_INCLUDE audiocpp.h PATHS "${AUDIOCPP_SOURCE}/include" NO_DEFAULT_PATH REQUIRED)
+find_library(AUDIOCPP_IMPORT NAMES audiocpp PATHS "${AUDIOCPP_BIN}" NO_DEFAULT_PATH REQUIRED)
+find_file(AUDIOCPP_DLL audiocpp.dll PATHS "${AUDIOCPP_BIN}" NO_DEFAULT_PATH REQUIRED)
+include(FetchContent)
+FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.12 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(JUCE)
+juce_add_gui_app(AIJam PRODUCT_NAME "AI Jam" VERSION 0.5.2)
+target_sources(AIJam PRIVATE src/Main.cpp)
+target_include_directories(AIJam PRIVATE "${AUDIOCPP_INCLUDE}")
+target_compile_definitions(AIJam PRIVATE AUDIOCPP_USE_DLL JUCE_ASIO=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(AIJam PRIVATE "${AUDIOCPP_IMPORT}" juce::juce_audio_utils juce::juce_gui_extra juce::juce_recommended_config_flags)
+file(GLOB RUNTIME_DLLS CONFIGURE_DEPENDS "${AUDIOCPP_BIN}/*.dll")
+add_custom_command(TARGET AIJam POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_DLLS} "$<TARGET_FILE_DIR:AIJam>" COMMAND_EXPAND_LISTS)
+
+# VST3 audio effect. Runtime DLLs are delay-loaded so scanning does not require CUDA.
+juce_add_plugin(AIJamPlugin
+    VERSION 0.5.2
+    COMPANY_NAME "AI Jam"
+    BUNDLE_ID org.aijam.plugin
+    PLUGIN_MANUFACTURER_CODE AjAm
+    PLUGIN_CODE Aj04
+    FORMATS VST3
+    PRODUCT_NAME "AI Jam"
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_CATEGORIES Fx)
+target_sources(AIJamPlugin PRIVATE src/Plugin.cpp)
+target_include_directories(AIJamPlugin PRIVATE "${AUDIOCPP_INCLUDE}")
+target_compile_definitions(AIJamPlugin PRIVATE AIJAM_PLUGIN_DYNAMIC=1 JUCE_ASIO=0 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(AIJamPlugin PRIVATE juce::juce_audio_processors juce::juce_gui_extra juce::juce_recommended_config_flags)
+add_custom_command(TARGET AIJamPlugin_VST3 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RUNTIME_DLLS} "$<TARGET_FILE_DIR:AIJamPlugin_VST3>" COMMAND_EXPAND_LISTS)

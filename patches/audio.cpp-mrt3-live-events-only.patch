@@ -1,0 +1,63 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -3184,6 +3184,15 @@
+ )
+ 
+ 
++# AI Jam can consume live MRT3 waveform events without retaining a final aggregate.
++option(AUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY "Do not aggregate live MRT3 waveform events into a final result" OFF)
++if(AUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY)
++    if(NOT TARGET engine_model_magenta_realtime_3)
++        message(FATAL_ERROR "Live MRT3 event-only mode requires engine_model_magenta_realtime_3")
++    endif()
++    target_compile_definitions(engine_model_magenta_realtime_3 PRIVATE AUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY=1)
++endif()
++
+ audiocpp_add_model(midashenglm_gen
+     SOURCES
+         src/models/midashenglm_gen/assets.cpp
+diff --git a/src/models/magenta_realtime_3/session.cpp b/src/models/magenta_realtime_3/session.cpp
+--- a/src/models/magenta_realtime_3/session.cpp
++++ b/src/models/magenta_realtime_3/session.cpp
+@@ -116,7 +116,7 @@
+         try {
+             auto audio = ingest(chunk.sample_rate, chunk.channels, chunk.samples);
+             if (!audio.samples.empty()) {
+-                runtime::append_audio_buffer(streaming_output_, audio);
++                if (retain_streaming_waveform()) runtime::append_audio_buffer(streaming_output_, audio);
+                 event.audio_output = std::move(audio);
+             }
+         } catch (...) { reset(); throw; }
+@@ -142,12 +142,13 @@
+         runtime::TaskResult result;
+         try {
+             auto tail = flush_input();
+-            if (!tail.samples.empty()) runtime::append_audio_buffer(streaming_output_, tail);
++            if (retain_streaming_waveform() && !tail.samples.empty())
++                runtime::append_audio_buffer(streaming_output_, tail);
+             runtime::StreamEvent event;
+             if (!tail.samples.empty()) event.audio_output = std::move(tail);
+             event.is_final = true;
+             if (sink_) sink_(event);
+-            result.audio_output = std::move(streaming_output_);
++            if (retain_streaming_waveform()) result.audio_output = std::move(streaming_output_);
+             log_finished();
+             reset();
+         } catch (...) { reset(); throw; }
+@@ -169,6 +170,15 @@
+     }
+ 
+ private:
++    // Live consumers process each event immediately. Masked streams still aggregate.
++    bool retain_streaming_waveform() const noexcept {
++#if defined(AUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY) && AUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY
++        return !live_audio_;
++#else
++        return true;
++#endif
++    }
++
+     void begin(const runtime::TaskRequest & request) {
+         require_prepared("Magenta RealTime 3 generation");
+         if (active_) throw std::runtime_error("Reset or finish the active Magenta stream before starting another request");
