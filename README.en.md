@@ -21,7 +21,7 @@ AI Jam is a VST3 audio effect that generates accompaniment as you play. Feed it 
 
 1. Set your host to **48 kHz and 256 samples** for the first test. 44.1 kHz also works. Choose your audio interface in the host.
 2. Insert AI Jam as an effect on an audio track with instrument input monitoring enabled, or **after a virtual instrument’s audio output**. You can also play a recorded guitar clip in real time to test the effect.
-3. Open the editor and use **Browse…** next to `GGUF model` to select the file you downloaded. Pick a **Style** and start with a low **AI level**. **Drums** is on by default. Add other parts if you want them. Raise **Dry level** to hear your instrument through the same track. If you already hear it through a separate path, keep **Dry level at 0**.
+3. Open the editor and use **Browse…** next to `GGUF model` to select the file you downloaded. Pick a **Style**. Only **Drums** is on by default. Enable **Bass** or **Other** if you want those parts. Start with a low **AI level**. Raise **Dry level** to hear your instrument through the same track. If you already hear it through a separate path, keep **Dry level at 0**.
 4. Click **Start session**. At **Waiting for input**, play your instrument or start playback. **Live / CUDA** and audible accompaniment confirm that the effect is working. A longer pause returns the effect to waiting, and new input resumes accompaniment automatically.
 
 Send AI Jam’s output to your monitor or master, keeping it out of the effect’s own input. For SYNCROOM, see the [signal routing guide in the Japanese README](README.md#syncroomで一緒に演奏する).
