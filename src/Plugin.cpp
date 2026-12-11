@@ -35,7 +35,16 @@ public:
     }
     Settings getSettings() const {std::lock_guard<std::mutex> l(stateMutex);return settings;}
     unsigned revision()const noexcept{return stateRevision.load();}
-    void setSettings(Settings s){std::lock_guard<std::mutex> l(stateMutex);settings=std::move(s);++stateRevision;}
+    void setSettings(Settings s){
+        std::lock_guard<std::mutex> l(stateMutex);
+        if(runtime.armed()){
+            if(s.generation.inputSensitivity!=settings.generation.inputSensitivity)
+                runtime.engine.setInputSensitivity(s.generation.inputSensitivity);
+            if(s.parts!=settings.parts||s.generation.units!=settings.generation.units)
+                runtime.engine.updateLiveControls(s.parts,s.generation);
+        }
+        settings=std::move(s);++stateRevision;
+    }
     bool validModel(const Settings& s)const {return juce::File::isAbsolutePath(s.path)&&juce::File(s.path).existsAsFile();}
     bool start(){auto s=getSettings();if(!validModel(s))return false;jam::Config cfg{s.path.toStdString(),s.prompt.toStdString(),std::string(jam::roleToken(s.parts))};cfg.generation=s.generation;return runtime.start(std::move(cfg),s.trim);}
     const juce::String getName() const override{return "AI Jam";}
@@ -99,16 +108,20 @@ class Editor final:public juce::AudioProcessorEditor,private juce::Timer {
     void load(){restoring=true;auto s=p.getSettings();path.setText(s.path,false);prompt.setText(s.prompt,false);roles.setMask(static_cast<int>(s.parts));trim.setValue(s.trim,juce::dontSendNotification);generation=s.generation;styles.restore();seen=p.revision();restoring=false;}
     void store(){if(restoring)return;localError.clear();p.setSettings({path.getText(),prompt.getText(),roles.bits(),trim.getValue(),generation});seen=p.revision();}
     void openAdvanced(){
-        if(!p.runtime.engine.finished.load())return;
+        const bool armed=p.runtime.armed();
+        if(!armed&&!p.runtime.engine.finished.load())return;
         auto panel=std::make_unique<GenerationPanel>(generation,[safe=juce::Component::SafePointer<Editor>(this)](jam::GenerationSettings g){
-            if(safe&&safe->p.runtime.engine.finished.load()&&safe->seen==safe->p.revision()){safe->generation=g;safe->store();}
+            if(safe&&(safe->p.runtime.armed()||safe->p.runtime.engine.finished.load())&&safe->seen==safe->p.revision()){
+                safe->generation=g;safe->store();
+            }
         });
         juce::CallOutBox::launchAsynchronously(std::move(panel),advanced.getBounds(),this);
     }
     juce::String diagnostic()const{auto& e=p.runtime.engine;return "Compute avg / P95 / peak: "+juce::String(e.meanMs.load(),1)+" / "+juce::String(e.p95Ms.load(),1)+" / "+juce::String(e.peakMs.load(),1)+" ms\nGaps: "+juce::String((juce::int64)e.gapEvents.load())+"  |  Late: "+juce::String((juce::int64)e.late.load())+" samples  |  Queue: "+juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load())+"\nWet clips: "+juce::String((juce::int64)e.clipped.load())+"  |  Model loads: "+juce::String((int)e.modelLoads.load());}
     void timerCallback()override{
         if(seen!=p.revision())load();auto& e=p.runtime.engine;bool busy=!e.finished.load();bool armed=p.runtime.armed();auto hz=p.runtime.sampleRate();
-        for(auto* c:std::initializer_list<juce::Component*>{&path,&browse,&prompt,&roles,&trim,&styles,&advanced})c->setEnabled(!busy);
+        for(auto* c:std::initializer_list<juce::Component*>{&path,&browse,&prompt,&trim,&styles})c->setEnabled(!busy);
+        roles.setEnabled(!busy||armed);advanced.setEnabled(!busy||armed);
         start.setButtonText(armed?"Stop session":busy?"Stopping...":"Start session");start.setEnabled(armed||(!busy&&jam::supportedRate(hz)));
         unload.setEnabled(!busy&&e.retained.load());
         status.setText(localError.isNotEmpty()?localError:!jam::supportedRate(hz)?"Set the host to 44.1 or 48 kHz.":(!busy&&p.runtime.hostInterrupted.load())?"Host audio paused. Start again.":juce::String(e.getStatus()),juce::dontSendNotification);

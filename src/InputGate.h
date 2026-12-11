@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cmath>
 
@@ -17,16 +18,18 @@ struct GateDecision {
 class InputGate {
     int quiet=0, level=5;
     bool playing=false;
-    double thresholdSquared=1e-6; // -60 dBFS stereo RMS at the default
+    static_assert(std::atomic<double>::is_always_lock_free, "The input gate must not lock the audio thread");
+    std::atomic<double> thresholdSquared{1e-6}; // -60 dBFS stereo RMS at the default
 public:
     void setSensitivity(int sensitivity) noexcept {
         // 0, 50, 100 map to -40, -60, -80 dBFS respectively.
-        thresholdSquared=std::pow(10.0,(-40.0-0.4*std::clamp(sensitivity,0,100))/10.0);
+        // Control thread computes the threshold; audio thread only loads it.
+        thresholdSquared.store(std::pow(10.0,(-40.0-0.4*std::clamp(sensitivity,0,100))/10.0),std::memory_order_relaxed);
     }
     static constexpr int holdBlocks=100, fadeBlocks=5; // 4 s + 200 ms
     void reset() noexcept { quiet=0; level=fadeBlocks; playing=false; }
     GateDecision update(double meanSquare) noexcept {
-        const bool audible=meanSquare>=thresholdSquared;
+        const bool audible=meanSquare>=thresholdSquared.load(std::memory_order_relaxed);
         if(!playing) {
             if(!audible) return {};
             playing=true; quiet=0; level=fadeBlocks;

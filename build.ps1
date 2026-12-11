@@ -22,12 +22,14 @@ if (!(Test-Path (Join-Path $upstream '.git'))) {
 Run 'git' @('-C',$upstream,'checkout','--detach',$revision)
 Run 'git' @('-C',$upstream,'submodule','update','--init','--recursive')
 # Apply only the pinned patch, or accept a checkout with the same patch already present.
-$livePatch = Join-Path $root 'patches/audio.cpp-mrt3-live-events-only.patch'
-& git -C $upstream apply --check $livePatch
-if ($LASTEXITCODE -eq 0) {
-    Run 'git' @('-C',$upstream,'apply',$livePatch)
-} else {
-    Run 'git' @('-C',$upstream,'apply','--reverse','--check',$livePatch)
+foreach ($patchName in @('audio.cpp-mrt3-live-events-only.patch','audio.cpp-mrt3-live-controls.patch')) {
+    $livePatch = Join-Path $root "patches/$patchName"
+    & git -C $upstream apply --check $livePatch
+    if ($LASTEXITCODE -eq 0) {
+        Run 'git' @('-C',$upstream,'apply',$livePatch)
+    } else {
+        Run 'git' @('-C',$upstream,'apply','--reverse','--check',$livePatch)
+    }
 }
 $engineBuild = Join-Path $root $EngineBuildName
 $argsEngine = @('-S',$upstream,'-B',$engineBuild,'-G','Visual Studio 17 2022','-A','x64','-DENGINE_ENABLE_CUDA=ON',"-DCMAKE_CUDA_ARCHITECTURES=$CudaArchitectures",'-DAUDIOCPP_BUILD_C_API=ON','-DAUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY=ON','-DENGINE_BUILD_TESTS=OFF','-DENGINE_BUILD_MODEL_TESTS=OFF')
