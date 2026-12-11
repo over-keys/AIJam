@@ -21,7 +21,7 @@ The Windows ZIP is unsigned. Verify the official release and SHA-256 before usin
 
 ## 3. Hear your first accompaniment
 
-1. Choose your audio interface in the host and start at **44.1 kHz or 48 kHz** with your usual buffer size. Increase the buffer if you hear dropouts or see late audio in the diagnostics.
+1. Choose your audio interface in the host and start at **44.1 kHz or 48 kHz** with your usual buffer size. For dropouts, check the load indicator below before changing the buffer.
 2. Insert AI Jam as an effect on an audio track with instrument input monitoring enabled, or **after a virtual instrument’s audio output**. You can also play a recorded guitar clip in real time to test the effect.
 3. Open the editor and use **Browse…** next to `GGUF model` to select the file you downloaded. Pick a **Style**. Only **Drums** is on by default. Enable **Bass** or **Other** if you want those parts. Start with a low **AI level**. Raise **Dry level** to hear your instrument through the same track. If you already hear it through a separate path, keep **Dry level at 0**.
 4. Click **Start session**. At **Waiting for input**, play your instrument or start playback. **Live / CUDA** and audible accompaniment confirm that the effect is working. A longer pause returns the effect to waiting, and new input resumes accompaniment automatically.
@@ -38,7 +38,7 @@ Send AI Jam’s output to your monitor or master, keeping it out of the effect�
 | **AI level / Dry level** | Set the accompaniment and original input levels independently. |
 | **Timing trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
 
-AI parts and the five generation controls in Advanced can be changed while playing. They condition generation; they do not mute individual stems. Sensitivity can also be adjusted while playing or waiting for input. Stop the session before changing Style prompt or Timing trim. These controls work the same way in the experimental standalone build from source.
+AI parts and the five generation controls in Advanced can be changed while playing. They condition generation; they do not mute individual stems. Sensitivity and Silence timeout can also be adjusted while playing or waiting for input. Stop the session before changing Style prompt or Timing trim. These controls work the same way in the experimental standalone build from source.
 
 | Control | What it does |
 |---|---|
@@ -48,6 +48,7 @@ AI parts and the five generation controls in Advanced can be changed while playi
 | **Temperature** | Controls variation. Higher values can produce more variation. |
 | **Top-K** | Limits the pool of choices at each generation step. Lower values narrow the pool. |
 | **Sensitivity** | Controls how readily AI Jam detects playing, from 0 to 100 (default 50). Raise it for quiet input or lower it to reduce triggering from speech and room noise. |
+| **Silence timeout** | Keep playing for 1–10 seconds after input falls below the threshold (default 4), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
 | **Reset** | Restores the default Advanced settings. |
 
 ## Playing with AI Jam
@@ -56,6 +57,18 @@ The accompaniment can be erratic or sit off the beat when you first start playin
 
 **Press Stop session after each performance.** A session left waiting for input can start generating again when a microphone picks up conversation.
 
+## Reading the live load indicator
+
+Starting in v0.1.7, **Stable / 40% of 40 ms** means generating 40 ms of accompaniment takes an average of 16 ms. The percentage measures time spent per step. It differs from overall GPU utilization. The mean and 95th percentile (P95) use up to 128 recent generation steps.
+
+| Indicator | What to do |
+|---|---|
+| **Stable** | For dropouts, check host CPU load and try increasing the interface buffer one step. |
+| **High load** | The mean is at least 30 ms, P95 reaches 40 ms, or input is queuing. Reduce competing GPU work and watch Gaps and Late. |
+| **Overloaded** | The mean reaches 40 ms or the queue is large or growing. If this persists, try Q8 instead of F16 and reduce other GPU work. A larger host buffer cannot compensate for sustained generation times above 40 ms. |
+
+**Copy diagnostics** includes the app version, host executable and version, buffer size, GPU, VRAM, driver, model type inferred from its filename, timing adjustments and the count of steps over 40 ms. Unavailable fields show unavailable or unknown. Review error messages for private information before sharing.
+
 ## Troubleshooting
 
 | Symptom | What to check first |
@@ -63,11 +76,13 @@ The accompaniment can be erratic or sit off the beat when you first start playin
 | AI Jam is missing from the list | Check that the host is 64-bit, the complete `AI Jam.vst3` folder is in its scan path, and the rescan has finished. Look under audio effects. |
 | The model is missing | Select a fully downloaded `.gguf` with **Browse…**. Reselect it if an existing host project saved an outdated path. |
 | Waiting or silent | Check that the track carries audio, then check input monitoring, effect bypass, **AI level**, and output routing. Offline rendering does not generate accompaniment. If **Host audio paused** appears, resume the host’s audio processing and click **Start session** again. |
-| CUDA error or audio dropouts | Check the driver and GPU and try Q8. If **Gaps** or **Late** increase, try a larger host buffer. If the problem persists, include **Copy diagnostics**, the host name, and GPU in your report. |
+| CUDA error or audio dropouts | Check the driver, GPU and load indicator above. If the problem persists, include **Copy diagnostics** and steps to reproduce it in your report. |
 
 ## What has been tested
 
 The repository also contains source code for an experimental standalone version. Only the VST3 binary is officially distributed. Building or distributing the standalone version requires compliance with the applicable AI Jam, JUCE, Steinberg ASIO and NVIDIA CUDA licence terms.
+
+These hardware results are from earlier builds. Windows hardware validation of the v0.1.7 changes is pending.
 
 On Windows 11 x64 with an RTX 5070, Q8 generated accompaniment in a dedicated VST3 test host, and the memory-fix VST3 loaded successfully. The corrected shared engine also ran continuously for about three minutes in Standalone with F16. End-to-end tests of the corrected build in SONAR and Gig Performer / SYNCROOM, and hardware tests on other GPU series, remain pending.
 

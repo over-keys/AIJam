@@ -1,6 +1,8 @@
 #include "../src/MixRecorder.h"
 #include <cassert>
 #include <iostream>
+#include <memory>
+#include <string>
 #ifndef _WIN32
 #include <csignal>
 #include <sys/resource.h>

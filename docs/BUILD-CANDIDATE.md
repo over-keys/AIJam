@@ -7,7 +7,7 @@ Use the Visual Studio Community 2022 x64 developer shell with the C++ tools, Win
 .\build.ps1 -Target Standalone
 ```
 
-Use `-Target Both` to build both. The VST3 target does not require the Standalone executable. The script checks out the pinned audio.cpp revision and applies both patches, builds the engine and configures JUCE 8.0.12. A fresh build fetches source dependencies. The default GPU target is SM120. For another development GPU, pass its architecture via `-CudaArchitectures`. Running the build requires the matching CUDA runtime DLLs and NVIDIA driver.
+Use `-Target Both` to build both. The VST3 target does not require the Standalone executable. The script checks out the pinned audio.cpp revision and applies all three patches, builds the engine and configures JUCE 8.0.12. A fresh build fetches source dependencies. The default GPU target is SM120. For another development GPU, pass its architecture via `-CudaArchitectures`. Running the build requires the matching CUDA runtime DLLs and NVIDIA driver.
 
 Rerun the same command to build incrementally. Existing CMake build directories retain their generator. Use `-EngineBuild` or `-AppBuild` to choose different directories. To rebuild only the app or plugin with an existing engine, pass its matching source directory and Release bin directory:
 
@@ -15,7 +15,7 @@ Rerun the same command to build incrementally. Existing CMake build directories 
 .\build.ps1 -Target VST3 -AudioCppSource $audioCpp -EngineBin $engineBin
 ```
 
-Use an engine with both AI Jam patches. Configuration rejects a DLL without the live-controls export, and the script refreshes the bundle's DLLs after each build. You can also pass an existing JUCE 8.0.12 checkout via `-JuceSource`.
+Use an engine with all three AI Jam patches. Configuration rejects a DLL without the live-controls and UTF-8 model exports, and the script refreshes the bundle's DLLs after each build. You can also pass an existing JUCE 8.0.12 checkout via `-JuceSource`.
 
 ## Stage a VST3 release candidate
 
@@ -28,6 +28,6 @@ Use an engine with both AI Jam patches. Configuration rejects a DLL without the 
   -CudaLicense $cudaEula -OutputDirectory $output
 ```
 
-`-Portable` uses SM75/86/89/120, the MRT3 engine with both patches, non-native CPU settings, no cuDNN and the static MSVC runtime for the VST3. Pass the x64 REDIST root from Community 2022, the official `NVIDIA-CUDA-12.9.1-EULA.pdf` and a fresh output directory. Use the actual paths if you override any build or dependency directory.
+`-Portable` uses SM75/86/89/120, the MRT3 engine with all three patches, non-native CPU settings, no cuDNN and the static MSVC runtime for the VST3. Pass the x64 REDIST root from Community 2022, the official `NVIDIA-CUDA-12.9.1-EULA.pdf` and a fresh output directory. Use the actual paths if you override any build or dependency directory.
 
 The packaging script checks the engine configuration, VST3/engine DLL hash, recursive PE imports and redistribution files. It produces the VST3 ZIP and `SHA256SUMS.txt`. See the [release checklist](RELEASING.md) for validation and publication.
