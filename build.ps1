@@ -1,52 +1,79 @@
-# Run from a PowerShell with git, CMake, Visual Studio 2022 C++ and CUDA 12.9+ installed.
+# Run in the Visual Studio 2022 x64 developer shell (CMake, Ninja, Git and CUDA on PATH).
 param(
+    [ValidateSet('Standalone','VST3','Both')][string]$Target = 'Standalone',
+    [switch]$Portable,
     [switch]$CuDNN,
-    [string]$CudaArchitectures = "120",
-    [string]$EngineBuildName = "build-engine",
-    [string]$AppBuildName = "build-app",
-    [switch]$BuildVST3
+    [string]$CudaArchitectures = '120',
+    [string]$EngineBuild,
+    [string]$AppBuild,
+    [string]$AudioCppSource,
+    [string]$EngineBin,
+    [string]$JuceSource
 )
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
-function Run([string]$exe, [string[]]$argv) {
-    & $exe @argv
+$root = $PSScriptRoot
+function Run([string]$exe, [string[]]$argsList) {
+    & $exe @argsList
     if ($LASTEXITCODE -ne 0) { throw "$exe failed ($LASTEXITCODE)" }
 }
-$root = $PSScriptRoot
-$upstream = Join-Path $root 'deps/audio.cpp'
+function GeneratorArgs([string]$build) {
+    # An existing cache already specifies its generator and architecture.
+    if (!(Test-Path -LiteralPath (Join-Path $build 'CMakeCache.txt'))) { '-G'; 'Ninja' }
+}
+if ($Portable -and $CuDNN) { throw 'The portable configuration excludes cuDNN.' }
+if (!$EngineBuild) { $EngineBuild = Join-Path $root $(if ($Portable) {'build-engine-public'} else {'build-engine'}) }
+if (!$AppBuild) { $AppBuild = Join-Path $root $(if ($Portable) {'build-app-public'} else {'build-app'}) }
+if ($Portable) { $CudaArchitectures = '75-real;86-real;89-real;120-real' }
+if ($EngineBin -and !$AudioCppSource) { throw 'Specify the matching -AudioCppSource with -EngineBin.' }
+if (!$AudioCppSource) { $AudioCppSource = Join-Path $root 'deps/audio.cpp' }
 $revision = 'df0646611218c71a6684fceaf0e8408b7d46deb4'
-if (!(Test-Path (Join-Path $upstream '.git'))) {
-    New-Item -ItemType Directory -Force (Join-Path $root 'deps') | Out-Null
-    Run 'git' @('clone','https://github.com/0xShug0/audio.cpp.git',$upstream)
-}
-Run 'git' @('-C',$upstream,'checkout','--detach',$revision)
-Run 'git' @('-C',$upstream,'submodule','update','--init','--recursive')
-# Apply only the pinned patch, or accept a checkout with the same patch already present.
-foreach ($patchName in @('audio.cpp-mrt3-live-events-only.patch','audio.cpp-mrt3-live-controls.patch')) {
-    $livePatch = Join-Path $root "patches/$patchName"
-    & git -C $upstream apply --check $livePatch
-    if ($LASTEXITCODE -eq 0) {
-        Run 'git' @('-C',$upstream,'apply',$livePatch)
-    } else {
-        Run 'git' @('-C',$upstream,'apply','--reverse','--check',$livePatch)
+
+if (!$EngineBin) {
+    if (!(Test-Path -LiteralPath $AudioCppSource)) {
+        New-Item -ItemType Directory -Force (Split-Path $AudioCppSource -Parent) | Out-Null
+        Run 'git' @('clone','https://github.com/0xShug0/audio.cpp.git',$AudioCppSource)
     }
+    if (!(Test-Path -LiteralPath (Join-Path $AudioCppSource '.git'))) {
+        throw 'Engine builds require an audio.cpp Git checkout. Use -EngineBin to reuse a verified build.'
+    }
+    Run 'git' @('-C',$AudioCppSource,'checkout','--detach',$revision)
+    Run 'git' @('-C',$AudioCppSource,'submodule','update','--init','--recursive')
+    foreach ($name in @('audio.cpp-mrt3-live-events-only.patch','audio.cpp-mrt3-live-controls.patch')) {
+        $patch = Join-Path $root "patches/$name"
+        & git -C $AudioCppSource apply --check $patch 2>$null
+        if ($LASTEXITCODE -eq 0) { Run 'git' @('-C',$AudioCppSource,'apply',$patch) }
+        else { Run 'git' @('-C',$AudioCppSource,'apply','--reverse','--check',$patch) }
+    }
+    $engineArgs = @('-S',$AudioCppSource,'-B',$EngineBuild) + @(GeneratorArgs $EngineBuild) +
+        @('-DCMAKE_BUILD_TYPE=Release','-DENGINE_ENABLE_CUDA=ON',"-DCMAKE_CUDA_ARCHITECTURES=$CudaArchitectures",
+          '-DAUDIOCPP_BUILD_C_API=ON','-DAUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY=ON',
+          '-DENGINE_BUILD_TESTS=OFF','-DENGINE_BUILD_MODEL_TESTS=OFF')
+    if ($CuDNN) { $engineArgs += '-DGGML_CUDA_CUDNN_CONV2D=ON' }
+    if ($Portable) {
+        $engineArgs += @('-DAUDIOCPP_MODEL_SET=custom','-DAUDIOCPP_MODELS=magenta_realtime_3',
+            '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /utf-8','-DENGINE_ENABLE_NATIVE_CPU=OFF','-DGGML_NATIVE=OFF',
+            '-DGGML_AVX=OFF','-DGGML_AVX2=OFF','-DGGML_FMA=OFF','-DGGML_F16C=OFF','-DGGML_BMI2=OFF','-DGGML_SSE42=OFF',
+            '-DGGML_CUDA_CUDNN_CONV2D=OFF','-DGGML_CUDA_CUDNN_CONV3D=OFF')
+    }
+    Run 'cmake' $engineArgs
+    Run 'cmake' @('--build',$EngineBuild,'--config','Release','--target','audiocpp','--parallel')
+    $cache = Get-Content -LiteralPath (Join-Path $EngineBuild 'CMakeCache.txt')
+    $EngineBin = Join-Path $EngineBuild $(if ($cache -match '^CMAKE_CONFIGURATION_TYPES:[^=]+=.+') {'bin/Release'} else {'bin'})
 }
-$engineBuild = Join-Path $root $EngineBuildName
-$argsEngine = @('-S',$upstream,'-B',$engineBuild,'-G','Visual Studio 17 2022','-A','x64','-DENGINE_ENABLE_CUDA=ON',"-DCMAKE_CUDA_ARCHITECTURES=$CudaArchitectures",'-DAUDIOCPP_BUILD_C_API=ON','-DAUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY=ON','-DENGINE_BUILD_TESTS=OFF','-DENGINE_BUILD_MODEL_TESTS=OFF')
-if ($CuDNN) { $argsEngine += '-DGGML_CUDA_CUDNN_CONV2D=ON' }
-elseif ($EngineBuildName -eq 'build-engine-public') {
-    $argsEngine += @('-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /utf-8','-DENGINE_ENABLE_NATIVE_CPU=OFF','-DGGML_NATIVE=OFF','-DGGML_AVX=OFF','-DGGML_AVX2=OFF','-DGGML_FMA=OFF','-DGGML_F16C=OFF','-DGGML_BMI2=OFF','-DGGML_SSE42=OFF','-DGGML_CUDA_CUDNN_CONV2D=OFF','-DGGML_CUDA_CUDNN_CONV3D=OFF')
+$AudioCppSource = (Resolve-Path -LiteralPath $AudioCppSource).Path
+$EngineBin = (Resolve-Path -LiteralPath $EngineBin).Path
+$appArgs = @('-S',$root,'-B',$AppBuild) + @(GeneratorArgs $AppBuild) +
+    @('-DCMAKE_BUILD_TYPE=Release',"-DAUDIOCPP_SOURCE=$AudioCppSource","-DAUDIOCPP_BIN=$EngineBin")
+if ($Portable) { $appArgs += '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' }
+if ($JuceSource) { $appArgs += "-DFETCHCONTENT_SOURCE_DIR_JUCE=$((Resolve-Path -LiteralPath $JuceSource).Path)" }
+Run 'cmake' $appArgs
+$runtime = Get-ChildItem -LiteralPath $EngineBin -Filter '*.dll' -File
+if ($Target -in 'Standalone','Both') {
+    Run 'cmake' @('--build',$AppBuild,'--config','Release','--target','AIJam','--parallel')
+    $runtime | Copy-Item -Destination (Join-Path $AppBuild 'AIJam_artefacts/Release')
 }
-Run 'cmake' $argsEngine
-Run 'cmake' @('--build',$engineBuild,'--config','Release','--target','audiocpp','--parallel')
-$dll = Get-ChildItem $engineBuild -Recurse -Filter audiocpp.dll | Where-Object { $_.FullName -match 'Release' } | Select-Object -First 1
-if (!$dll) { throw 'Cannot find Release audiocpp.dll' }
-if (!(Test-Path (Join-Path $dll.DirectoryName 'audiocpp.lib'))) { throw 'Cannot find audiocpp.lib alongside DLL' }
-$argsApp = @('-S',$root,'-B',(Join-Path $root $AppBuildName),'-G','Visual Studio 17 2022','-A','x64',"-DAUDIOCPP_SOURCE=$upstream","-DAUDIOCPP_BIN=$($dll.DirectoryName)")
-if ($AppBuildName -eq 'build-app-public') { $argsApp += '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' }
-Run 'cmake' $argsApp
-Run 'cmake' @('--build',(Join-Path $root $AppBuildName),'--config','Release','--target','AIJam','--parallel')
-if ($BuildVST3) {
-    Run 'cmake' @('--build',(Join-Path $root $AppBuildName),'--config','Release','--target','AIJamPlugin_VST3','--parallel')
+if ($Target -in 'VST3','Both') {
+    Run 'cmake' @('--build',$AppBuild,'--config','Release','--target','AIJamPlugin_VST3','--parallel')
+    $runtime | Copy-Item -Destination (Join-Path $AppBuild 'AIJamPlugin_artefacts/Release/VST3/AI Jam.vst3/Contents/x86_64-win')
 }
-Write-Host "Built in $AppBuildName (check CUDA runtime DLL availability)."
+Write-Host "Built $Target in $AppBuild. Running it requires the matching CUDA runtime DLLs."

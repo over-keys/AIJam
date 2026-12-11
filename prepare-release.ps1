@@ -30,6 +30,17 @@ if (!(Test-Path -LiteralPath $CudaLicense -PathType Leaf) -or (Split-Path $CudaL
     throw 'Supply the full official NVIDIA-CUDA-12.9.1-EULA.pdf.'
 }
 
+$engineRelative = if ($cache -match '(?m)^CMAKE_CONFIGURATION_TYPES:[^=]+=.+') {'bin/Release'} else {'bin'}
+$engineDll = Join-Path $EngineBuild "$engineRelative/audiocpp.dll"
+$bundleDll = Join-Path $Vst3Bundle 'Contents/x86_64-win/audiocpp.dll'
+$exports = & $dumpbin /exports $engineDll
+if ($LASTEXITCODE -ne 0 -or !($exports -match '\baudiocpp_stream_update_mrt3_controls\s*$')) {
+    throw 'The release engine lacks the MRT3 live-controls API.'
+}
+if ((Get-FileHash -LiteralPath $bundleDll).Hash -ne (Get-FileHash -LiteralPath $engineDll).Hash) {
+    throw 'The VST3 bundle and release engine differ. Rebuild the VST3 with the selected engine.'
+}
+
 $output = New-Item -ItemType Directory -Force -Path $OutputDirectory
 $stage = Join-Path $output.FullName 'AIJam-VST3'
 $zip = Join-Path $output.FullName "AIJam-$version-Windows-VST3.zip"
@@ -44,7 +55,7 @@ $resources = Join-Path $bundle 'Contents/Resources'
 New-Item -ItemType Directory -Path $bin,$resources -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $Vst3Bundle "$binRelative/AI Jam.vst3") -Destination $bin
 Copy-Item -LiteralPath (Join-Path $Vst3Bundle 'Contents/Resources/moduleinfo.json') -Destination $resources
-Copy-Item -LiteralPath (Join-Path $EngineBuild 'bin/audiocpp.dll') -Destination $bin
+Copy-Item -LiteralPath $engineDll -Destination $bin
 if ((Get-Content -Raw -LiteralPath (Join-Path $resources 'moduleinfo.json') | ConvertFrom-Json).Version -ne $version) {
     throw 'Unexpected plugin version.'
 }

@@ -31,6 +31,8 @@ jobs:
           "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
       - name: Compile standalone and VST3 (no artifact publication)
-        shell: pwsh
+        shell: cmd
         run: |
-          ./build.ps1 -CudaArchitectures '75-real;86-real;89-real;120-real' -EngineBuildName build-engine-public -AppBuildName build-app-public -BuildVST3
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          where cl.exe || exit /b 1
+          pwsh -NoProfile -File build.ps1 -Target Both -Portable

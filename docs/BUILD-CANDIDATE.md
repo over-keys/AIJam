@@ -1,27 +1,33 @@
-# Build and stage the Windows VST3 ZIP
+# Windows builds
 
-Use the x64 developer shell from a licensed Visual Studio Community 2022 installation, together with CMake, Git, CUDA 12.9 Update 1 and JUCE 8.0.12. Use that Community installation's x64 REDIST files for packaging.
-
-1. Check out audio.cpp at `df0646611218c71a6684fceaf0e8408b7d46deb4`. Apply `patches/audio.cpp-mrt3-live-events-only.patch` followed by `patches/audio.cpp-mrt3-live-controls.patch`, or verify both are already applied. Rebuild the engine and VST3 together (the new plugin requires the added C API). Configure an isolated engine build of the `audiocpp` target in Release.
+Use the Visual Studio Community 2022 x64 developer shell with the C++ tools, Windows SDK, CMake 3.24 or newer, Ninja, Git and CUDA 12.9 Update 1. From the project root:
 
 ```powershell
-cmake -S $audioCpp -B $engine -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DENGINE_ENABLE_CUDA=ON '-DCMAKE_CUDA_ARCHITECTURES=75-real;86-real;89-real;120-real' `
-  -DAUDIOCPP_BUILD_C_API=ON -DAUDIOCPP_MAGENTA_LIVE_EVENTS_ONLY=ON `
-  -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=magenta_realtime_3 `
-  -DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF `
-  -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF -DGGML_SSE42=OFF `
-  -DGGML_CUDA_CUDNN_CONV2D=OFF -DGGML_CUDA_CUDNN_CONV3D=OFF `
-  '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /utf-8'
-cmake --build $engine --target audiocpp
+.\build.ps1 -Target VST3
+.\build.ps1 -Target Standalone
 ```
 
-2. Configure AI Jam with `-DAUDIOCPP_SOURCE=$audioCpp`, `-DAUDIOCPP_BIN=$engine/bin`, `-DCMAKE_BUILD_TYPE=Release`, and `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`. Build target `AIJamPlugin_VST3`.
-3. Supply the official `NVIDIA-CUDA-12.9.1-EULA.pdf`, the actual engine and VST3 build paths, the JUCE and audio.cpp checkouts, and the Visual Studio x64 REDIST directory containing the VC143 CRT and OpenMP folders.
+Use `-Target Both` to build both. The VST3 target does not require the Standalone executable. The script checks out the pinned audio.cpp revision and applies both patches, builds the engine and configures JUCE 8.0.12. A fresh build fetches source dependencies. The default GPU target is SM120. For another development GPU, pass its architecture via `-CudaArchitectures`. Running the build requires the matching CUDA runtime DLLs and NVIDIA driver.
+
+Rerun the same command to build incrementally. Existing CMake build directories retain their generator. Use `-EngineBuild` or `-AppBuild` to choose different directories. To rebuild only the app or plugin with an existing engine, pass its matching source directory and Release bin directory:
 
 ```powershell
-.\prepare-release.ps1 -Vst3Bundle $bundle -EngineBuild $engine -AudioCppSource $audioCpp `
-  -JuceSource $juce -VCRedistRoot $redist -CudaLicense $cudaEula -OutputDirectory $output
+.\build.ps1 -Target VST3 -AudioCppSource $audioCpp -EngineBin $engineBin
 ```
 
-The script stages the VST3 bundle, checks the CUDA compiler and selected engine settings, resolves PE imports recursively, includes the identified runtime and licence files, and writes the ZIP and checksum. Review dynamic loads and licence scope before distributing it. See [RELEASING.md](RELEASING.md).
+Use an engine with both AI Jam patches. Configuration rejects a DLL without the live-controls export, and the script refreshes the bundle's DLLs after each build. You can also pass an existing JUCE 8.0.12 checkout via `-JuceSource`.
+
+## Stage a VST3 release candidate
+
+```powershell
+.\build.ps1 -Target VST3 -Portable
+.\prepare-release.ps1 `
+  -Vst3Bundle 'build-app-public/AIJamPlugin_artefacts/Release/VST3/AI Jam.vst3' `
+  -EngineBuild build-engine-public -AudioCppSource deps/audio.cpp `
+  -JuceSource build-app-public/_deps/juce-src -VCRedistRoot $redist `
+  -CudaLicense $cudaEula -OutputDirectory $output
+```
+
+`-Portable` uses SM75/86/89/120, the MRT3 engine with both patches, non-native CPU settings, no cuDNN and the static MSVC runtime for the VST3. Pass the x64 REDIST root from Community 2022, the official `NVIDIA-CUDA-12.9.1-EULA.pdf` and a fresh output directory. Use the actual paths if you override any build or dependency directory.
+
+The packaging script checks the engine configuration, VST3/engine DLL hash, recursive PE imports and redistribution files. It produces the VST3 ZIP and `SHA256SUMS.txt`. See the [release checklist](RELEASING.md) for validation and publication.
