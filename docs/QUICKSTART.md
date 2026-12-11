@@ -8,7 +8,7 @@ Windows 11 x64 and an NVIDIA RTX 20/30/40/50-series GPU with a current NVIDIA dr
 2. Read NOTICE.md and the model license/terms at the upstream model page.
 3. Open the [Hugging Face model files](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF/tree/main) and review the publisher’s terms. Start with **Q8 (about 3.6 GB)**. Open `magenta-rt3-base-q8_0.gguf` and use the download button on its file page. For **F16 (about 5.7 GB)**, choose `magenta-rt3-base-f16.gguf` instead. You only need one file.
 4. Standalone: launch `AI Jam.exe`. VST3: copy the entire `AI Jam.vst3` bundle to your VST3 folder (usually `C:\Program Files\Common Files\VST3`; administrator access may be required). Rescan the host. Do not move the internal binary or DLLs out of the bundle.
-5. Click **Browse…** and select the fully downloaded `.gguf` file. In Standalone, set your ASIO device in Audio & model. Start with 48 kHz and 256 samples.
+5. Click **Browse…** and select the fully downloaded `.gguf` file. In Standalone, set your ASIO device in Audio & model. Start at 44.1 kHz or 48 kHz with your usual buffer size. Increase the buffer if you hear dropouts or see late audio.
 6. Select a Style, set AI level low, then Start session. New settings start with Drums only. Begin playing after the status shows Waiting for input. Use headphones, and increase levels carefully.
 
 ## Controls

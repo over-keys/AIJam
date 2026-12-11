@@ -57,7 +57,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-vst3.ps1
 
 生成される `build-app\AIJamPlugin_artefacts\Release\VST3\AI Jam.vst3` **フォルダ全体**をVST3のスキャン対象ディレクトリ（例 `C:\Program Files\Common Files\VST3`、管理者権限が必要な場合あり）にコピーし、Gig Performerで再スキャンしてください。内部のDLLだけを移動しないでください。v0.4.0とは同じプラグインIDを維持します。
 
-- Gig PerformerのGlobal RackspaceにAI Jamを1インスタンス配置します（リアルタイム専用オーディオエフェクト。MIDIインストゥルメントではありません）。ホストは44.1または48 kHz、まず256 samplesを推奨します。
+- Gig PerformerのGlobal RackspaceにAI Jamを1インスタンス配置します（リアルタイム専用オーディオエフェクト。MIDIインストゥルメントではありません）。ホストは44.1または48 kHz、普段のバッファー設定で始め、音切れや遅着があれば増やします。
 - GGUF、Style prompt、AI parts（Bass、Drums、Otherの独立したチェックボックス）を指定し、Start sessionを押します。全てオフは `masked` です。Waiting for input 表示になったら演奏してください。入力を検出すると Live / CUDA に変わります。AI levelは伴奏音量、Dry levelは元音の音量です。**既定値はDry level=0（AI伴奏のみ）**。v0.4.0で既に保存したギグのDry levelは保存値を復元するため、連携前に0に設定してください。
 - Stop sessionで推論を停止し、モデルをGPUメモリに保持します。Unload modelは停止中に利用できます。演奏中のスタイル・パート変更は不要という方針を維持します。プラグインエディターを閉じても処理は継続します。
 - ホストの再生・停止や再生位置に依存しません。ホストの実際のreset/release/prepare、バイパスコールバック、非リアルタイム処理では推論を停止し、明示的なStartが必要です。同一の実行中に音声コールバックが通常のブロック時間より500ms以上長く中断された場合も、再開時に古い伴奏を出力せず停止します。音楽的な無音は下記の入力待機機能で処理し、ホスト中断とは区別します。
@@ -89,7 +89,7 @@ AI自身の出力をAI Jam入力に戻さないでください。SYNCROOM受信�
 ### Audio & model（初期設定）
 
 - Browse で MRT3 の Q8_0 または F16 の GGUF ファイルを選択します。
-- MOTU ASIO などのデバイス、44.1 kHz または 48 kHz、mono/stereo 入力と stereo 出力を設定します。デバイス一覧はスクロールできます。まず 256 samples を推奨します。
+- MOTU ASIO などのデバイス、44.1 kHz または 48 kHz、mono/stereo 入力と stereo 出力を設定します。デバイス一覧はスクロールできます。普段のバッファー設定で始め、音切れや遅着があれば増やします。
 - Timing trim は原則 0 ms のまま使用してください。+ は伴奏を遅く、− は早くします。240 ms 基準の同期処理は v0.2.1 から変更していません。
 
 ### Performance（演奏）
