@@ -1,18 +1,20 @@
 # AI Jam — Windows VST3
 
-AI Jamは、ギターや鍵盤などの楽器音に反応して伴奏を生成するVST3オーディオエフェクトです。楽器からの音声、またはソフト音源の出力を入力します。推論はPC上で行います。
+AI Jamは無償で使えます。ギターや鍵盤などの楽器音に反応して伴奏を生成するVST3オーディオエフェクトです。楽器からの音声、またはソフト音源の出力を入力します。推論はPC上で行います。
 
 [English](README.en.md) · [SYNCROOMで一緒に演奏する](#syncroomで一緒に演奏する)
+
+Windows配布ZIPは未署名です。GitHubの公式リリースとSHA-256を確認して使用してください。
 
 ## 1. 用意するもの
 
 - **Windows 11 x64** と、64ビットのVST3対応DAWまたはライブホスト。
-- **NVIDIA GeForce RTX 20／30／40／50シリーズ**。ドライバーは **576.57以降を目安**にしてください。配布候補には各世代向けのGPUコードを収録しています。実機検証はRTX 5070で行いました。GPUによって使えるモデルやリアルタイム性能は異なります。 [NVIDIAのドライバー情報](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
+- **NVIDIA GeForce RTX 20／30／40／50シリーズ**。ドライバーは **576.57以降を目安**にしてください。配布ZIPには各世代向けのGPUコードを収録しています。実機検証はRTX 5070で行いました。GPUによって使えるモデルやリアルタイム性能は異なります。 [NVIDIAのドライバー情報](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
 - **ZIPの展開先とモデルの空き容量**。モデル本体はQ8が約3.6 GB、F16が約5.7 GBです。CUDAとMicrosoftのランタイムはZIPに同梱されているため、Visual Studio、CMake、Python、CUDA Toolkitの導入は不要です。 [モデル配布元](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
 
 ## 2. プラグインとモデルを入れる
 
-1. GitHubの **Releases** からWindows **VST3** のZIPを取得します。必要に応じて同じリリースの `SHA256SUMS.txt` と照合し、ZIPをすべて展開します。
+1. GitHubの **Releases** からWindows **VST3** のZIPを取得します。必要に応じて同じリリースの `SHA256SUMS.txt` と照合し、[配布条件](DISTRIBUTION-TERMS.md)を確認してから、ZIPをすべて展開します。
 2. ホストを終了し、展開した **`AI Jam.vst3` フォルダーごと** `C:\Program Files\Common Files\VST3` にコピーします。管理者権限が必要な場合があります。更新時は古いバンドルをフォルダーごと入れ替えます。ホストを開き、VST3を再スキャンします。
 3. [Hugging Faceのモデル一覧](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF/tree/main) を開き、配布元の条件を確認します。初回は **Q8（約3.6 GB）** の `magenta-rt3-base-q8_0.gguf` を選び、ファイルページのダウンロードボタンから保存します。F16（約5.7 GB）を使う場合は `magenta-rt3-base-f16.gguf` を選びます。どちらか一つで始められます。
 4. ダウンロードが完了した `.gguf` を、今後も使う場所に置きます。下の手順でAI Jamの **Browse…** を押し、そのファイルを選びます。モデルはZIPに含まれません。
@@ -84,4 +86,6 @@ AI Jamの出力はモニターやマスターに送ります。AI Jam自身の�
 
 Windows 11 x64／RTX 5070で、検証用VST3ホストによるQ8の伴奏生成と、メモリ対策版VST3のロードを確認しています。修正済みの共通エンジンはStandalone＋F16で約3分の連続生成を確認しました。SONAR、Gig Performer／SYNCROOMでの修正版の通し試験と、他のGPU世代での実機試験は未完了です。
 
-開発者向けは [ビルド手順](docs/BUILD-CANDIDATE.md) と [公開手順](docs/RELEASING.md) を参照してください。ライセンスと帰属は [LICENSE](LICENSE)、[NOTICE](NOTICE.md)、[対応ソースと配布条件](docs/SOURCE-AND-LICENSES.md) に記載しています。
+## ライセンス
+
+AI JamのWindows VST3バイナリは無償で使用できます。JUCE 8.0.12はJUCE 8 Starterの条件で使用し、同梱のCUDAランタイムにはNVIDIAの条件が適用されます。AI Jam独自部分の利用許諾、第三者ライブラリの帰属、同梱ランタイムの使用条件は、それぞれの文書を参照してください。 [LICENSE](LICENSE) · [NOTICE](NOTICE.md) · [配布条件](DISTRIBUTION-TERMS.md)

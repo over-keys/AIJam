@@ -1,16 +1,12 @@
 # AI Jam licensing and attribution
 
-AI Jam source is prepared for release under GNU AGPL v3.0 only; see `LICENSE`.
-The project owner must confirm the right to release all included code before publishing.
+AI Jam is an independent project by over-keys. See [LICENSE](LICENSE) for the licence of the AI Jam-owned portion of the Windows VST3 binary. Third-party terms are separate.
 
-AI Jam is an independent project, not an official Google, NVIDIA, Steinberg,
-Yamaha or Gig Performer product. The inference engine and the model are separate projects.
+- **JUCE 8.0.12** © Raw Material Software Limited. This distribution uses the JUCE 8 Starter option. Upstream JUCE retains its dual-licensing notice. [JUCE 8 EULA](https://juce.com/legal/juce-8-licence/) · [JUCE 8.0.12 licence and dependencies](https://github.com/juce-framework/JUCE/blob/8.0.12/LICENSE.md)
+- **VST 3 SDK** © Steinberg Media Technologies GmbH, MIT. The VST3 target is built with `JUCE_ASIO=0`. [JUCE's bundled VST3 SDK licence](https://github.com/juce-framework/JUCE/blob/8.0.12/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt)
+- **audio.cpp** © ShugoAI LLC and its upstream contributors, Apache-2.0, commit `df0646611218c71a6684fceaf0e8408b7d46deb4`. AI Jam modified the MRT3 live session to emit audio events without retaining the complete generated waveform. The distributed engine selects MRT3 and also links audio.cpp's built-in Silero and MarbleNet VAD loaders. Its separate dependencies include ggml, SentencePiece and bundled libraries. Upstream terms and attributions are copied under `ThirdPartyLicenses/audio.cpp`. [audio.cpp licence](https://github.com/0xShug0/audio.cpp/blob/df0646611218c71a6684fceaf0e8408b7d46deb4/LICENSE)
+- **NVIDIA CUDA 12.9 Update 1** © NVIDIA Corporation and its licensors. Three runtime DLLs are included. See `ThirdPartyLicenses/CUDA/` for the EULA and Attachment A mapping. [CUDA 12.9.1 EULA](https://docs.nvidia.com/cuda/archive/12.9.1/eula/index.html)
+- **Microsoft Visual C++ runtime** © Microsoft Corporation. The app-local DLLs are unmodified files from the x64 Visual Studio 2022 REDIST folders. [Microsoft REDIST list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
+- **Magenta RealTime 3** is provided by Google, and the GGUF conversion by audio-cpp. Both model cards identify the weights as CC BY 4.0. Download the model separately and follow the terms and attribution instructions at its source. [Google model](https://huggingface.co/google/magenta-realtime-3) · [GGUF model](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
 
-- [audio.cpp](https://github.com/0xShug0/audio.cpp), pinned commit `df0646611218c71a6684fceaf0e8408b7d46deb4`, Apache-2.0, copyright ShugoAI LLC. Its vendored dependencies have their own notices.
-- [JUCE 8.0.12](https://github.com/juce-framework/JUCE/blob/8.0.12/LICENSE.md): AGPLv3 or commercial terms. For this source release, the open-source route is intended.
-- ASIO SDK bundled with JUCE: GPLv3 or Steinberg proprietary license. The GPLv3 route is intended. VST3 SDK in this JUCE version: MIT. See JUCE's dependency notices.
-- [Google Magenta RealTime 3](https://huggingface.co/google/magenta-realtime-3), converted [GGUF weights](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF): separate model license and upstream usage terms; consult both before download/use. No weights are included here.
-- CUDA Toolkit and redistributable runtime: NVIDIA license, not AGPL. See [CUDA 12.9 EULA](https://docs.nvidia.com/cuda/archive/12.9.0/eula/index.html), particularly sections 1.2 and 2.6. No NVIDIA binaries are included in the source distribution. Whether the combined binary can be distributed under the selected JUCE/ASIO license route requires separate review; do not infer permission from the redistributable DLL list alone.
-- Microsoft Visual C++ redistributable: Microsoft license. Obtain from Microsoft; not included in the source distribution.
-
-See `docs/RELEASING.md` for release gates. Retain the exact source and all required notices for every distributed binary.
+The third-party licence files in the ZIP apply to the listed components. Third-party names identify those components and do not imply endorsement.

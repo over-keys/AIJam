@@ -1,18 +1,20 @@
 # AI Jam — Windows VST3
 
-AI Jam is a VST3 audio effect that generates accompaniment as you play. Feed it audio from a guitar, keyboard, or virtual instrument. Inference runs locally on your PC.
+AI Jam is a free VST3 audio effect that generates accompaniment as you play. Feed it audio from a guitar, keyboard, or virtual instrument. Inference runs locally on your PC.
 
 [日本語](README.md) · [SYNCROOM routing (日本語)](README.md#syncroomで一緒に演奏する)
+
+The Windows ZIP is unsigned. Verify the official release and SHA-256 before using it.
 
 ## 1. What you need
 
 - **Windows 11 x64** and a 64-bit DAW or live host that supports VST3 effects.
-- **NVIDIA GeForce RTX 20/30/40/50-series GPU**. Use **driver 576.57 or later** as a starting point. The candidate includes GPU code for these series. Hardware tests were run on an RTX 5070. Model fit and real-time performance depend on your GPU. [NVIDIA driver information](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
+- **NVIDIA GeForce RTX 20/30/40/50-series GPU**. Use **driver 576.57 or later** as a starting point. The ZIP includes GPU code for these series. Hardware tests were run on an RTX 5070. Model fit and real-time performance depend on your GPU. [NVIDIA driver information](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
 - **Free disk space** for the extracted ZIP and model. The Q8 model is about 3.6 GB and F16 about 5.7 GB. The ZIP includes the CUDA and Microsoft runtimes it uses. Visual Studio, CMake, Python, and the CUDA Toolkit are unnecessary. [Model publisher](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
 
 ## 2. Install the effect and get a model
 
-1. Download the Windows **VST3** ZIP from GitHub **Releases**. You can verify it against `SHA256SUMS.txt` from the same release. Extract the entire ZIP.
+1. Download the Windows **VST3** ZIP from GitHub **Releases**. You can verify it against `SHA256SUMS.txt` from the same release. Review the [distribution terms](DISTRIBUTION-TERMS.md), then extract the entire ZIP.
 2. Close your host and copy the **entire `AI Jam.vst3` folder** into `C:\Program Files\Common Files\VST3`. Windows may require administrator permission. When updating, replace the old bundle as a unit. Open the host and rescan VST3 plugins.
 3. Open the [Hugging Face model files](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF/tree/main) and review the publisher’s terms. Start with **Q8 (about 3.6 GB)**. Open `magenta-rt3-base-q8_0.gguf` and use the download button on its file page. For **F16 (about 5.7 GB)**, choose `magenta-rt3-base-f16.gguf` instead. You only need one file.
 4. Keep the downloaded `.gguf` in a folder you will continue to use. In the steps below, click **Browse…** in AI Jam and select that file. The ZIP contains no model weights.
@@ -67,4 +69,6 @@ The accompaniment can be erratic or sit off the beat when you first start playin
 
 On Windows 11 x64 with an RTX 5070, Q8 generated accompaniment in a dedicated VST3 test host, and the memory-fix VST3 loaded successfully. The corrected shared engine also ran continuously for about three minutes in Standalone with F16. End-to-end tests of the corrected build in SONAR and Gig Performer / SYNCROOM, and hardware tests on other GPU series, remain pending.
 
-For development, see [Build instructions](docs/BUILD-CANDIDATE.md) and [Release preparation](docs/RELEASING.md). See [LICENSE](LICENSE), [NOTICE](NOTICE.md), and [Corresponding source and redistribution](docs/SOURCE-AND-LICENSES.md) for licensing and credits.
+## Licensing
+
+The AI Jam Windows VST3 binary is free to use. This distribution uses JUCE 8.0.12 under the JUCE 8 Starter terms. The bundled CUDA runtime is subject to NVIDIA's terms. The licence for AI Jam-owned code, third-party credits and runtime conditions are in their respective documents. [LICENSE](LICENSE) · [NOTICE](NOTICE.md) · [Distribution terms](DISTRIBUTION-TERMS.md)

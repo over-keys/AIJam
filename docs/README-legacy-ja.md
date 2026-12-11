@@ -1,5 +1,7 @@
 # AI Jam 0.4.4 Preview — Windows standalone / VST3
 
+> 旧版の開発記録です。現行版の導入は [README](../README.md)、ライセンスと配布条件は [NOTICE](../NOTICE.md) を参照してください。
+
 Magenta RealTime 3 GGUF を使い、楽器の音を入力してリアルタイムに AI 伴奏を生成するアプリです。RTX 5070、MOTU ASIO で動作確認済みの v0.2.1 を基にしています。Standalone と VST3 の v0.4.4 のソースを収録しています（EXE、VST3バイナリ、モデル、依存ライブラリは同梱しません）。最新の Windows ビルド、UI の実表示、CUDA/ASIO および Gig Performer / SYNCROOM 実機テストは未実施です。
 
 ## 更新（既存のビルド済みプロジェクトから）
