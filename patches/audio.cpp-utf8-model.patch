@@ -12,14 +12,14 @@ index 615b7d9..8bd4a31 100644
 +                                                  const audiocpp_options * options,
 +                                                  audiocpp_model ** out_model);
  AUDIOCPP_API void            audiocpp_model_free(audiocpp_model * model);
-
+ 
 diff --git a/src/capi/audiocpp.cpp b/src/capi/audiocpp.cpp
 index d0cf7f2..0909820 100644
 --- a/src/capi/audiocpp.cpp
 +++ b/src/capi/audiocpp.cpp
 @@ -535,9 +535,9 @@ audiocpp_status audiocpp_registry_family(const audiocpp_registry * registry, siz
  /* ------------------------------------------------------------------ */
-
+ 
 -audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
 +static audiocpp_status model_load_impl(audiocpp_registry * registry,
                                      const char * model_path,
@@ -45,7 +45,7 @@ index d0cf7f2..0909820 100644
          }
 @@ -573,4 +573,20 @@ audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
  }
-
+ 
 +audiocpp_status audiocpp_model_load(audiocpp_registry * registry,
 +                                    const char * model_path,
 +                                    const audiocpp_model_config * config,
@@ -69,7 +69,7 @@ index f5e1ea6..ae7bab9 100644
 --- a/src/framework/assets/gguf_metadata.cpp
 +++ b/src/framework/assets/gguf_metadata.cpp
 @@ -10,12 +10,12 @@ namespace engine::assets {
-
+ 
  GgufMetadata::GgufMetadata(const std::filesystem::path & path)
 -    : path_(path), context_(gguf_init_from_file(path.string().c_str(), {true, nullptr})) {
 +    : path_(path), context_(gguf_init_from_file(path.u8string().c_str(), {true, nullptr})) {
@@ -78,12 +78,12 @@ index f5e1ea6..ae7bab9 100644
 +        throw std::runtime_error("cannot read GGUF metadata: " + path.u8string());
      }
  }
-
+ 
  void GgufMetadata::fail(const char * key, const char * message) const {
 -    throw std::runtime_error("GGUF field '" + std::string(key) + "' " + message + ": " + path_.string());
 +    throw std::runtime_error("GGUF field '" + std::string(key) + "' " + message + ": " + path_.u8string());
  }
-
+ 
 diff --git a/src/framework/assets/resource_bundle.cpp b/src/framework/assets/resource_bundle.cpp
 index 3455835..20d41ad 100644
 --- a/src/framework/assets/resource_bundle.cpp
@@ -139,7 +139,7 @@ index e5bb55d..f36c70f 100644
 -    throw std::runtime_error("unsupported tensor source format: " + path.string());
 +    throw std::runtime_error("unsupported tensor source format: " + path.u8string());
  }
-
+ 
 @@ -1787,8 +1787,8 @@ std::vector<std::pair<std::string, std::string>> read_gguf_embedded_sidecars(
      ggml_context * tensor_context = nullptr;
      gguf_context * gguf = gguf_init_from_file(
