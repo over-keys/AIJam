@@ -67,6 +67,8 @@ The accompaniment can be erratic or sit off the beat when you first start playin
 
 ## What has been tested
 
+The repository also contains source code for an experimental standalone version. Only the VST3 binary is officially distributed. Building or distributing the standalone version requires compliance with the applicable AI Jam, JUCE, Steinberg ASIO and NVIDIA CUDA licence terms.
+
 On Windows 11 x64 with an RTX 5070, Q8 generated accompaniment in a dedicated VST3 test host, and the memory-fix VST3 loaded successfully. The corrected shared engine also ran continuously for about three minutes in Standalone with F16. End-to-end tests of the corrected build in SONAR and Gig Performer / SYNCROOM, and hardware tests on other GPU series, remain pending.
 
 ## Licensing
