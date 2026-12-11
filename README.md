@@ -88,4 +88,6 @@ Windows 11 x64／RTX 5070で、検証用VST3ホストによるQ8の伴奏生成�
 
 ## ライセンス
 
+本リポジトリには実験用Standalone版のソースコードも含まれていますが、公式配布はVST3版のみです。Standalone版のビルド・配布には、AI Jam、JUCE、Steinberg ASIO、NVIDIA CUDAの適用ライセンスに従う必要があります。
+
 AI JamのWindows VST3バイナリは無償で使用できます。JUCE 8.0.12はJUCE 8 Starterの条件で使用し、同梱のCUDAランタイムにはNVIDIAの条件が適用されます。AI Jam独自部分の利用許諾、第三者ライブラリの帰属、同梱ランタイムの使用条件は、それぞれの文書を参照してください。 [LICENSE](LICENSE) · [NOTICE](NOTICE.md) · [配布条件](DISTRIBUTION-TERMS.md)
