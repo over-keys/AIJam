@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "GenerationSettings.h"
+#include "PluginLook.h"
 #include <vector>
 #include <initializer_list>
 
@@ -14,8 +15,27 @@ class StylePicker final : public juce::Component {
     juce::TextEditor name;
     juce::TextButton save{"Save"}, remove{"Delete"};
     juce::TextEditor& prompt;
+    const bool compact;
+    bool naming=false, edited=false;
+    void nameMode(bool enabled) {
+        naming=enabled;
+        combo.setVisible(!enabled);
+        name.setVisible(enabled || !compact);
+        remove.setButtonText(enabled?"Cancel":"Delete");
+        resized();updateDelete();
+        if(enabled){name.grabKeyboardFocus();name.selectAll();}
+    }
     struct Entry {juce::String name,prompt;bool user;};
     std::vector<Entry> entries;
+    void chooseEntry(Entry entry) {
+        if(!isEnabled())return;
+        prompt.setText(entry.prompt,false);
+        name.setText(entry.user?entry.name:juce::String{},false);
+        edited=false;
+        if(compact)refresh(entry.name);
+        if(onChange)onChange();
+    }
+
     const juce::File file=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("AI Jam").getChildFile("styles.xml");
     static bool builtin(const juce::String& n) {
         for(const auto& s:jam::builtinStyles)if(n.equalsIgnoreCase(s.name))return true;
@@ -35,7 +55,7 @@ class StylePicker final : public juce::Component {
     const Entry* selected() const {
         const int id=combo.getSelectedId();return id>0&&id<=static_cast<int>(entries.size())?&entries[size_t(id-1)]:nullptr;
     }
-    void updateDelete(){const auto* s=selected();remove.setEnabled(s&&s->user);}
+    void updateDelete(){const auto* s=selected();remove.setEnabled(naming||(s&&s->user));if(compact)save.setEnabled(prompt.getText().trim().isNotEmpty());}
     void refresh(const juce::String& preferred={}) {
         juce::String prev=preferred;if(prev.isEmpty())if(auto* e=selected())prev=e->name;
         auto xml=read();entries.clear();combo.clear(juce::dontSendNotification);
@@ -73,6 +93,8 @@ class StylePicker final : public juce::Component {
         juce::TemporaryFile temporary(file);
         if(!root->writeTo(temporary.getFile())||!temporary.overwriteTargetFileWithTemporary()){message("Cannot save user styles.");return;}
         if(deleting){name.clear();refresh();}else {name.setText(n,false);refresh(n);}
+        edited=deleting;
+        if(compact)nameMode(false);
         message(deleting?"Style deleted.":"Style saved.");
     }
     void saveStyle() {
@@ -92,14 +114,53 @@ class StylePicker final : public juce::Component {
 public:
     std::function<void()> onChange;
     std::function<void(const juce::String&)> onMessage;
-    explicit StylePicker(juce::TextEditor& p):prompt(p) {
+    explicit StylePicker(juce::TextEditor& p,bool minimal=false):prompt(p),compact(minimal) {
         for(auto* c:std::initializer_list<juce::Component*>{&combo,&name,&save,&remove})addAndMakeVisible(c);
         combo.setTextWhenNothingSelected("Choose style");name.setTextToShowWhenEmpty("Style name",juce::Colours::grey);name.setInputRestrictions(80);
         combo.beforePopup=[this]{refresh();};
-        combo.onChange=[this]{if(auto* e=selected()){prompt.setText(e->prompt,false);name.setText(e->user?e->name:juce::String{},false);updateDelete();if(onChange)onChange();}};
-        save.onClick=[this]{saveStyle();};remove.onClick=[this]{deleteStyle();};refresh();
+        combo.onChange=[this]{
+            if(auto* e=selected()){
+                if(compact && edited && e->prompt!=prompt.getText()){
+                    const auto next=*e;
+                    combo.setSelectedId(0,juce::dontSendNotification);
+                    updateDelete();
+                    juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon,
+                        "Discard prompt edits?", "Switch to "+next.name+"?", "Switch", "Cancel", this,
+                        juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<StylePicker>(this),next](int result){
+                            if(result==1 && safe)safe->chooseEntry(next);
+                        }));
+                }else chooseEntry(*e);
+            }
+        };
+        save.onClick=[this]{if(compact&&!naming)nameMode(true);else saveStyle();};
+        remove.onClick=[this]{if(naming)nameMode(false);else deleteStyle();};
+        if(compact){
+            combo.setComponentID("Style list");name.setComponentID("Preset name");
+            save.setComponentID("Save");remove.setComponentID("Delete");
+            name.setVisible(false);
+            name.onEscapeKey=[this]{nameMode(false);};
+            name.onReturnKey=[this]{saveStyle();};
+            combo.setTextWhenNothingSelected("Custom");
+            name.setTextToShowWhenEmpty("Preset name",ui::muted);
+        }
+        refresh();
     }
-    void syncPrompt(){if(auto* e=selected();e&&e->prompt!=prompt.getText())combo.setSelectedId(0,juce::dontSendNotification);updateDelete();}
-    void restore(){refresh();if(auto* e=selected())name.setText(e->user?e->name:juce::String{},false);}
-    void resized() override {auto r=getLocalBounds();remove.setBounds(r.removeFromRight(62));r.removeFromRight(5);save.setBounds(r.removeFromRight(58));r.removeFromRight(5);combo.setBounds(r.removeFromLeft(r.getWidth()*3/5));r.removeFromLeft(5);name.setBounds(r);}
+    juce::String currentName() const {if(auto* e=selected())return e->name;return "Custom";}
+    void cancelNaming(){if(naming)nameMode(false);}
+    void syncPrompt(){
+        if(auto* e=selected();e&&e->prompt!=prompt.getText())
+            combo.setSelectedId(0,juce::dontSendNotification);
+        edited=!selected();updateDelete();
+    }
+    void restore(){
+        cancelNaming();refresh();edited=false;
+        auto* e=selected();name.setText(e&&e->user?e->name:juce::String{},false);
+    }
+    void resized() override {
+        auto r=getLocalBounds();
+        remove.setBounds(r.removeFromRight(68));r.removeFromRight(6);
+        save.setBounds(r.removeFromRight(62));r.removeFromRight(6);
+        if(compact){combo.setBounds(r);name.setBounds(r);}
+        else {combo.setBounds(r.removeFromLeft(r.getWidth()*3/5));r.removeFromLeft(5);name.setBounds(r);}
+    }
 };

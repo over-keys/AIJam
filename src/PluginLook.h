@@ -4,7 +4,7 @@ namespace ui {
 const juce::Colour bg{0xff11171f}, card{0xff1b2531}, edge{0xff334353}, text{0xffeaf0f6}, muted{0xff9fb0c1}, accent{0xff5de0bc}, warn{0xffffbc78};
 }
 
-class JamLook final : public juce::LookAndFeel_V4 {
+class JamLook : public juce::LookAndFeel_V4 {
 public:
     JamLook() {
         setColour(juce::ResizableWindow::backgroundColourId,ui::bg);
