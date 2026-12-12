@@ -117,7 +117,7 @@ public:
         wetAttach(proc.params,"wet",panel.wetSlider()),dryAttach(proc.params,"dry",panel.drySlider()) {
         addAndMakeVisible(panel);
         panel.syncMix();
-        setSize(680,576);setResizable(true,false);setResizeLimits(620,576,1000,800);
+        setSize(PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight);setResizable(true,false);setResizeLimits(620,576,1000,800);
     }
     void resized() override {panel.setBounds(getLocalBounds());}
 };

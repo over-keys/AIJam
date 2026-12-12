@@ -33,14 +33,14 @@ Send AI Jam’s output to your monitor or master, keeping it out of the effect�
 
 | Control | What it does |
 |---|---|
-| **Model** | Select the Q8 or F16 model file. |
-| **Style / Prompt** | Pick a preset or describe the feel and instrumentation you want. |
+| **Model** | Select the Q8 or F16 model file in the top right. |
+| **Style / Prompt** | Pick a preset or describe the feel and instrumentation you want. Use the arrows in the prompt field to expand or collapse it. |
 | **Parts** | Select Bass, Drums, or Other. New settings start with **Drums only**. Turn them all off for automatic part selection. |
 | **IN / AI** | Click the meters to stop peak measurement and hide the levels. Click the centre icon to resume. Volume and recording are unaffected. |
 | **AI accompaniment / Original input** | Set the accompaniment and original input levels independently. |
-| **Advanced → Trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
+| **Parameters → Trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
 
-**Start** opens **Advanced**. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
+**Start** opens **Parameters**. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
 
 Use **Save** to name a preset. **Delete** removes user presets. Each preset stores just the name and prompt. Built-in styles are protected.
 
@@ -55,7 +55,7 @@ Locking **Original input** sets its level to zero and prevents host gain automat
 | **Top-K** | Limits the pool of choices at each generation step. Lower values narrow the pool. |
 | **Sensitivity** | Controls how readily AI Jam detects playing, from 0 to 100 (default 50). Raise it for quiet input or lower it to reduce triggering from speech and room noise. |
 | **Silence** | Keep playing for 1–10 seconds after input falls below the threshold (default 4), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
-| **Reset → Confirm** | Restore all enabled knobs to their defaults. Trim stays unchanged during a session. |
+| **Reset** | One click resets enabled knobs. Parts, mix levels and any locked Trim value are preserved. |
 
 ## Standalone (experimental)
 
@@ -79,7 +79,7 @@ Starting in v0.2.0, **Stable 40%** means generating 40 ms of accompaniment takes
 | **High load** | The mean is at least 30 ms, P95 reaches 40 ms, or input is queuing. Reduce competing GPU work and watch Gaps and Late. |
 | **Overloaded** | The mean reaches 40 ms or the queue is large or growing. If this persists, try Q8 instead of F16 and reduce other GPU work. A larger host buffer cannot compensate for sustained generation times above 40 ms. |
 
-Click **Diagnostics** or the live load reading in the lower right to open the details. **Copy report** includes the app version, host executable and version, buffer size, GPU, VRAM, driver, model type inferred from its filename, timing adjustments and the count of steps over 40 ms. Unavailable fields show unavailable or unknown. Review error messages for private information before sharing.
+**Live** stays green during playback. Click **Diagnostics** or the load reading in the lower right to view details in the footer. **Copy report** includes the app version, host executable and version, buffer size, GPU, VRAM, driver, model type inferred from its filename, timing adjustments and the count of steps over 40 ms. Unavailable fields show unavailable or unknown. Review error messages for private information before sharing.
 
 ## Troubleshooting
 

@@ -9,20 +9,13 @@ int main(){
     assert(!s.parts);
     s.automatic();
     assert(s.parts == 3);
+    s.modelOpen = s.diagnosticsOpen = true;
     s.session(true);
-    assert(s.view == View::advanced);
-    s.toggle(View::diagnostics);
+    assert(s.view == View::parameters && !s.modelOpen && s.diagnosticsOpen);
+    s.view = View::style;
+    s.modelOpen = true;
     s.session(true);
-    assert(s.view == View::diagnostics);
-    s.toggle(View::diagnostics);
-    assert(s.view == View::advanced);
-    s.toggle(View::model);
-    s.toggle(View::diagnostics);
-    s.toggle(View::diagnostics);
-    assert(s.view == View::advanced);
-    s.toggle(View::advanced);
-    assert(s.view == View::style);
-    s.toggle(View::diagnostics);
+    assert(s.view == View::style && s.modelOpen && s.diagnosticsOpen);
     s.session(false);
     assert(s.view == View::style && s.parts == 3);
     for (size_t i = 0; i < 8; ++i) {

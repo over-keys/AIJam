@@ -98,11 +98,15 @@ void run(){
     confirm(1);
     require(presets.currentName()=="Jazz / Swing","restore style");
     editor->giveAwayKeyboardFocus();
-    click("Model");snapshot(*editor,"model");click("Close");
-    click("Advanced");
+    click("Model");snapshot(*editor,"model");
+    require(prompt.isVisible()&&presets.isVisible(),"model leaves style visible");
+    click("Diagnostics");
+    require(prompt.isVisible()&&control<juce::TextEditor>(*editor,"Model path").isVisible(),"independent panels");
+    click("Close diagnostics");click("Close model");
+    click("Parameters");
     dial("Trim").setValue(12,juce::sendNotificationSync);
     require(p->getSettings().trim==12,"trim edit");
-    snapshot(*editor,"advanced");click("Advanced");
+    snapshot(*editor,"parameters");click("Style tab");
     click("Start");
     for(int i=0;!p->runtime.engine.ready&&i<150;++i)pump(10);
     require(p->runtime.engine.ready,"start");
@@ -116,11 +120,22 @@ void run(){
     require(audio.getSample(0,255)>.1f,"AI playback");
     require(status()=="Live"&&transport.getBounds()==startBounds&&dial("wet").getBounds()==wetBounds,"live display");
     snapshot(*editor,"live");
+    auto& engine=p->runtime.engine;
+    auto& ui=control<PerformanceEditor>(*editor,"Performance");
+    auto& health=control<performance::Action>(*editor,"Diagnostics");
+    auto oldMean=engine.meanMs.load();
+    for(float ms:{34.f,45.f}){
+        engine.meanMs=ms;
+        ui.refreshStatus();
+        require(control<juce::Label>(*editor,"Status").findColour(juce::Label::textColourId)==performance::mint,"green live");
+        require(health.tone==(ms<40?performance::amber:performance::coral),"footer load colour");
+    }
+    engine.meanMs=oldMean;ui.refreshStatus();
     click("Model");
     require(transport.isEnabled()&&control<juce::TextEditor>(*editor,"Model path").isReadOnly(),"live model view");
-    click("Close");
-    click("Current style");require(prompt.isReadOnly()&&!presets.isEnabled(),"read-only live style");
-    click("Advanced");
+    click("Close model");
+    click("Style tab");require(prompt.isReadOnly()&&!presets.isEnabled(),"read-only live style");
+    click("Parameters");
     dial("wet").setValue(.37,juce::sendNotificationSync);
     require(std::abs(p->params.getParameter("wet")->getValue()-.37)<.001,"wet attachment");
     dial("wet").setValue(.8,juce::sendNotificationSync);
@@ -134,10 +149,11 @@ void run(){
     play(14,.2f);
     require(p->getSettings().generation.inputSensitivity==100,"sensitivity");
     require(p->getSettings().generation.silenceSeconds==10,"silence");
-    click("Reset");require(p->getSettings().generation.inputSensitivity==100,"reset confirmation");
     click("Reset");
     require(p->getSettings().generation==jam::GenerationSettings{}&&p->getSettings().trim==12,"safe reset");
-    click("Diagnostics");snapshot(*editor,"diagnostics");click("Close");
+    click("Diagnostics");
+    require(dial("Style").isVisible()&&dial("wet").getBounds()==wetBounds,"diagnostics leaves controls in place");
+    snapshot(*editor,"diagnostics");click("Close diagnostics");
     require(dial("Style").isVisible(),"restore knobs");
     for(auto size:{std::pair{620,576},std::pair{1000,800},std::pair{680,576}}){
         // This test drives the host synchronously. Keep delivering blocks between
@@ -147,7 +163,7 @@ void run(){
         editor->setSize(size.first,size.second);
         auto& panel=control<PerformanceEditor>(*editor,"Performance");
         require(panel.getBounds()==editor->getLocalBounds(),"panel size");
-        const auto& footer=control<juce::Button>(panel,"Engine");
+        const auto& footer=control<juce::Label>(panel,"Engine");
         require(footer.getWidth()>=300&&!footer.getBounds().intersects(control<juce::Button>(panel,"Diagnostics").getBounds()),
                 "room for model, sample rate and block size");
         for(int i=0;i<panel.getNumChildComponents();++i){
@@ -178,7 +194,7 @@ void run(){
     p->releaseResources();
     p->setRateAndBufferSizeDetails(44100,128);
     p->prepareToPlay(44100,128);pump(320);
-    require(control<juce::Button>(*editor,"Engine").getButtonText().contains("44.1 kHz"),"rate change");
+    require(control<juce::Label>(*editor,"Engine").getText().contains("44.1 kHz"),"rate change");
     click("Start");pump(200);
     play(65,.25f);
     require(status()=="Live","44100 restart");

@@ -91,11 +91,11 @@ void run(){
     click("Audio");click("Done");
     click("Model");
     control<juce::TextEditor>(*app,"Model path").setText(model.getFullPathName());
-    pump(80);click("Close");
+    pump(80);click("Close model");
     require(status()=="Ready","ready");
     snapshot(*app,"standalone-ready");
     auto bounds=dial("wet").getBounds();
-    click("Advanced");dial("Trim").setValue(12,juce::sendNotificationSync);click("Advanced");
+    click("Parameters");dial("Trim").setValue(12,juce::sendNotificationSync);click("Style tab");
     click("Start");pump(280);
     const auto report=static_cast<performance::Host&>(*app).timingReport();
     require(report.contains("48000 Hz")&&report.contains("Scheduled lead: 244.00 ms"),"hardware latency and trim");
@@ -106,7 +106,7 @@ void run(){
     require(type->device->play(2)==0.f,"locked monitor");
     require(type->device->play(92)>.1f&&status()=="Live","live playback");
     snapshot(*app,"standalone-live");
-    for(auto size:{std::pair{620,636},std::pair{1100,900},std::pair{720,636}}){
+    for(auto size:{std::pair{620,636},std::pair{1100,900},std::pair{PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight+60}}){
         app->setSize(size.first,size.second);
         const auto& panel=control<PerformanceEditor>(*app,"Performance");
         require(!panel.getBounds().intersects(button("Record mix").getBounds()),"recording strip");
@@ -118,11 +118,11 @@ void run(){
     require(app->getSettings().parts==3,"parts recall");
     dial("Sensitivity").setValue(85,juce::sendNotificationSync);
     require(app->getSettings().generation.inputSensitivity==85,"live sensitivity");
-    click("Reset");click("Reset");require(app->getSettings().trim==12,"live trim retained");
+    click("Reset");require(app->getSettings().trim==12,"live trim retained");
     click("Diagnostics");
     snapshot(*app,"standalone-diagnostics");
     require(button("Start").isEnabled()&&button("Record mix").isEnabled(),"transport available");
-    click("Close");require(dial("Style").isShowing(),"back to Advanced");
+    click("Close diagnostics");require(dial("Style").isShowing(),"parameters visible");
     click("Record mix");pump(300);
     require(button("Show file").isEnabled(),"record saved");
     auto wav=music.getChildFile("AI Jam").findChildFiles(juce::File::findFiles,false,"*.wav");

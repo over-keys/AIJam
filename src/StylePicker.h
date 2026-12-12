@@ -159,8 +159,8 @@ public:
     }
     void resized() override {
         auto r=getLocalBounds();
-        remove.setBounds(r.removeFromRight(68));r.removeFromRight(6);
-        save.setBounds(r.removeFromRight(62));r.removeFromRight(6);
+        remove.setBounds(r.removeFromRight(compact?82:68));r.removeFromRight(6);
+        save.setBounds(r.removeFromRight(compact?82:62));r.removeFromRight(6);
         if(compact){combo.setBounds(r);name.setBounds(r);}
         else {combo.setBounds(r.removeFromLeft(r.getWidth()*3/5));r.removeFromLeft(5);name.setBounds(r);}
     }

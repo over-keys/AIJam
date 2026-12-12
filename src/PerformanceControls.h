@@ -5,7 +5,8 @@
 namespace performance {
 using Rect = juce::Rectangle<int>;
 using Colour = juce::Colour;
-const Colour base{0xff1c2129}, well{0xff10161d}, line{0xff37414d}, ink{0xffedf3f8},
+const Colour transportWell{0xff0d141c};
+const Colour base{0xff191f28}, well{0xff10161d}, line{0xff34404e}, ink{0xffedf3f8},
              muted{0xffadbccc}, mint{0xff78e5c4}, amber{0xffffbf77}, coral{0xffffa397},
              sky{0xffa6c8f8}, lilac{0xffc1b5ff};
 inline void text(juce::Graphics& g, Rect r, const juce::String& s, float size, Colour colour,
@@ -33,22 +34,22 @@ inline void padlock(juce::Graphics& g,float x,float y,Colour c,bool closed) {
 class Look final : public JamLook {
 public:
     Look(){
-        setColour(juce::TextButton::buttonColourId,Colour(0xff29313c));
-        setColour(juce::TextButton::buttonOnColourId,Colour(0xff203a36));
+        setColour(juce::TextButton::buttonColourId,Colour(0xff242d39));
+        setColour(juce::TextButton::buttonOnColourId,Colour(0xff1e3936));
         setColour(juce::TextButton::textColourOnId,mint);
         setColour(juce::TextEditor::backgroundColourId,well);
         setColour(juce::TextEditor::outlineColourId,line);
         setColour(juce::ComboBox::backgroundColourId,well);
         setColour(juce::ComboBox::outlineColourId,line);
     }
-    int getSliderThumbRadius(juce::Slider&) override {return 10;}
+    int getSliderThumbRadius(juce::Slider&) override {return 11;}
     void drawButtonBackground(juce::Graphics& g,juce::Button& b,const Colour& c,bool over,bool down) override {
         auto edge=b.getToggleState()?mint.withAlpha(.62f):line;
         if(b.hasKeyboardFocus(true))edge=mint;
         panel(g,b.getLocalBounds(),!b.isEnabled()?base:(over||down?c.brighter(.1f):c),edge,6);
     }
     juce::Font getTextButtonFont(juce::TextButton&,int height) override {
-        return juce::Font(juce::FontOptions(height>40?16.f:14.f));
+        return juce::Font(juce::FontOptions(height>=34?16.f:14.f));
     }
     void drawComboBox(juce::Graphics& g,int w,int h,bool,int,int,int,int,juce::ComboBox& c) override {
         panel(g,{0,0,w,h},well,c.hasKeyboardFocus(true)?mint:line);
@@ -70,8 +71,8 @@ public:
     void paintButton(juce::Graphics& g,bool over,bool down) override {
         const bool on=getToggleState();
         auto c=on?mint:ink;
-        const float x=25.f,y=getHeight()*.5f;
-        const auto fill=on?Colour(0xff203a36):Colour(0xff262e38);
+        const float x=28.f,y=getHeight()*.5f;
+        const auto fill=on?Colour(0xff1e3936):Colour(0xff242d39);
         panel(g,getLocalBounds(),fill,
               (over||down||hasKeyboardFocus(true))?ink:(on?mint.withAlpha(.7f):line));
         const auto name=getButtonText();
@@ -82,25 +83,31 @@ public:
                 // Long scale, offset horns and four inline tuners.
                 g.addTransform(juce::AffineTransform::scale(.79f).rotated(juce::degreesToRadians(44.f)).translated(x,y));
                 juce::Path bass;
-                bass.startNewSubPath(-1.6f,11);bass.lineTo(-1.15f,-13);
-                bass.quadraticTo(-1.2f,-14,-2.5f,-15);bass.lineTo(-2.6f,-23);
-                bass.quadraticTo(-2.7f,-25.2f,-.7f,-25.2f);bass.quadraticTo(2,-25,1.35f,-22);
-                bass.lineTo(1,-14);bass.lineTo(1.65f,11);bass.closeSubPath();
+                bass.startNewSubPath(-1.55f,10);bass.lineTo(-1.2f,-12.9f);
+                bass.quadraticTo(-1.3f,-14,-2.65f,-15);bass.lineTo(-2.65f,-24);
+                bass.quadraticTo(-2.65f,-26.2f,-.3f,-26.2f);
+                bass.cubicTo(3,-26.2f,5.1f,-24.8f,4.75f,-22.4f);
+                bass.cubicTo(4.4f,-20,1,-20.6f,1.9f,-17.4f);
+                bass.quadraticTo(2.7f,-15,1.2f,-13);bass.lineTo(1.55f,10);bass.closeSubPath();
                 g.fillPath(bass);bass.clear();
+                for(int i=0;i<4;++i){
+                    float peg=-24.f+2.9f*i;
+                    g.drawLine(-2,peg,-4.8f,peg,1.1f);
+                    g.fillEllipse(-6.1f,peg-1.08f,2.3f,2.16f);
+                }
                 bass.startNewSubPath(-1,7);
-                bass.cubicTo(-4.8f,8.3f,-4.3f,3.5f,-4.5f,.1f);
-                bass.cubicTo(-4.6f,-1.6f,-5.7f,-1.3f,-6.5f,.3f);
-                bass.cubicTo(-10,7.8f,-4.5f,8.1f,-7.1f,13.2f);
-                bass.cubicTo(-11.3f,21.2f,-6.1f,24.5f,-.3f,24.5f);
-                bass.cubicTo(5,24.5f,10,20.7f,6.8f,15);
-                bass.cubicTo(4.1f,10.3f,7.6f,10.2f,7.3f,6.2f);
-                bass.cubicTo(7.2f,4.6f,6,4.7f,5.4f,6.3f);
-                bass.quadraticTo(4,9.8f,1,8);bass.closeSubPath();
+                bass.cubicTo(-5,8,-4,3,-4.3f,-.6f);
+                bass.cubicTo(-4.5f,-2,-6,-1.5f,-7.3f,1.5f);
+                bass.cubicTo(-9.9f,7.2f,-4,9,-7.8f,14);
+                bass.cubicTo(-11.4f,19.4f,-8.7f,24.7f,-.3f,24.7f);
+                bass.cubicTo(7.3f,24.7f,11.6f,19.7f,7,13.6f);
+                bass.cubicTo(4.7f,10.7f,8.8f,7.6f,7,4.8f);
+                bass.cubicTo(6.1f,3.5f,5.6f,5.2f,5,6.5f);
+                bass.quadraticTo(3.7f,9.2f,1,8);bass.closeSubPath();
                 g.fillPath(bass);
-                for(int i=0;i<4;++i)g.fillRoundedRectangle(-5.3f,-23.8f+2.7f*i,4.f,1.6f,.7f);
                 g.setColour(fill);
-                g.drawLine(-3.5f,12,.1f,12,1.65f);g.drawLine(-.1f,13.3f,3.5f,13.3f,1.65f);
-                g.drawLine(-3,18,3,18,1.65f);g.fillEllipse(3.75f,18.95f,1.7f,1.7f);
+                for(float row:{11.5f,15.3f,20.f})g.drawLine(-3.3f,row,3.3f,row,1.5f);
+                g.fillEllipse(4.75f,16.65f,1.7f,1.7f);g.fillEllipse(4.15f,19.25f,1.7f,1.7f);
             }else if(name=="Drums"){
                 for(float side:{-1.f,1.f}){
                     const float stand=x+12*side,top=y+(side<0?-9:-7);
@@ -126,7 +133,7 @@ public:
                 }
             }
         }
-        performance::text(g,getLocalBounds().reduced(48,0),name,16,c);
+        performance::text(g,getLocalBounds().reduced(55,0),name,17,c);
         auto dot=juce::Rectangle<float>(getWidth()-31.f,y-8,16,16);
         g.setColour(on?mint:Colour(0xff607080));
         if(on){
@@ -166,7 +173,9 @@ public:
     }
     void paint(juce::Graphics& g)override {
         const auto c=!isEnabled()?muted:index<3?mint:index<5?amber:index<7?sky:lilac;
-        const float x=getWidth()*.5f,r=juce::jmin(x-6,(getHeight()-25)*.5f,40.f),y=5+r;
+        const float x=getWidth()*.5f;
+        const float r=juce::jmin(x-7,(getHeight()-31)*.5f,38.f);
+        const float y=(getHeight()-21)*.5f;
         const float a=juce::MathConstants<float>::pi*.75f;
         const float angle=(float(valueToProportionOfLength(getValue()))*2-1)*a;
         auto arc=[&](float end, Colour col){
@@ -181,13 +190,13 @@ public:
         juce::String v(getValue(),index<4?1:0);
         if(index==6)v+=" s";
         if(index==7){if(getValue()>0)v="+"+v;v+=" ms";}
-        text(g,{0,int(y)-10,getWidth(),20},v,index==7?13.f:15.f,getValue()==jam::dialSpec(index).initial?ink:c,juce::Justification::centred);
+        text(g,{0,int(y)-10,getWidth(),20},v,index==7?14.f:16.f,getValue()==jam::dialSpec(index).initial?ink:c,juce::Justification::centred);
         auto label=getLocalBounds().removeFromBottom(20);
         if(index==7&&!isEnabled()){
             label.translate(-9,0);
             padlock(g,x+15,getHeight()-11.f,muted,true);
         }
-        text(g,label,getName(),13,muted,juce::Justification::centred);
+        text(g,label,getName(),14,muted,juce::Justification::centred);
         if(hasKeyboardFocus(true)) {g.setColour(c);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
     }
 };
@@ -202,13 +211,13 @@ public:
     bool input=false;
     void paint(juce::Graphics& g)override {
         const float y=getHeight()*.5f-3;
-        auto length=getWidth()-20.f;
+        auto length=getWidth()-22.f;
         const float pos=isEnabled()?(float)getValue():0;
-        g.setColour(well);g.fillRoundedRectangle(10,y-2.5f,length,5,2.5f);
-        g.setColour(input?mint:amber);g.fillRoundedRectangle(10,y-2.5f,length*pos,5,2.5f);
-        for(int i=0;i<=10;++i){g.setColour(muted.withAlpha(.5f));g.fillRect(int(10+length*i*.1f),int(y)+13,1,4);}
-        g.setColour(isEnabled()?ink:muted.withAlpha(.6f));g.fillRoundedRectangle(length*pos,y-11,20,22,4);
-        g.setColour(line);g.fillRect(int(9+length*pos),int(y)-10,2,20);
+        g.setColour(well);g.fillRoundedRectangle(11,y-2.5f,length,5,2.5f);
+        g.setColour(input?mint:amber);g.fillRoundedRectangle(11,y-2.5f,length*pos,5,2.5f);
+        for(int i=0;i<=10;++i){g.setColour(muted.withAlpha(.5f));g.fillRect(int(11+length*i*.1f),int(y)+13,1,4);}
+        g.setColour(isEnabled()?ink:muted.withAlpha(.6f));g.fillRoundedRectangle(length*pos,y-13,22,26,5);
+        g.setColour(line);g.fillRect(int(10+length*pos),int(y)-12,2,24);
         if(hasKeyboardFocus(true)){g.setColour(mint);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
     }
 };
@@ -235,24 +244,24 @@ public:
             int k=0;
             for(float height:{8.f,15.f,10.f,17.f})
                 g.fillRoundedRectangle(x-10.5f+6*k++,y+8-height,3,height,1.5f);
-            g.setColour(well);g.drawLine(x-10,y-10,x+10,y+10,5);
+            g.setColour(transportWell);g.drawLine(x-10,y-10,x+10,y+10,5);
             g.setColour(colour);g.drawLine(x-10,y-10,x+10,y+10,1.8f);
             return;
         }
         const int width=getWidth()-69;
         const int y=(getHeight()-60)/2;
         for(int i=0;i<2;++i){
-            auto colour=i?amber:mint;auto top=y+i*21;
-            performance::text(g,{0,top,23,18},i?"AI":"IN",13,colour,juce::Justification::centredLeft,true);
+            auto colour=i?amber:mint;auto top=y+i*22;
+            performance::text(g,{0,top,23,18},i?"AI":"IN",14,colour,juce::Justification::centredLeft,true);
             for(int k=0;k<40;++k){
                 int x=k*width/40;
                 g.setColour((k+1)*15<=db[i]+600?(k>=38?coral:colour):Colour(0xff293440));
                 g.fillRect(24+x,top+4,juce::jmax(1,(k+1)*width/40-x-2),10);
             }
             performance::text(g,{width+25,top,44,18},db[i]<-600?juce::String::fromUTF8("-\xe2\x88\x9e"):juce::String(db[i]*.1,1),
-                 13,db[i]>=0?coral:colour,juce::Justification::centredRight);
+                 14,db[i]>=0?coral:colour,juce::Justification::centredRight);
         }
-        for(int k=0;k<=5;++k)performance::text(g,{9+k*width/5,y+42,30,16},juce::String(-60+k*12),11,muted,juce::Justification::centred);
+        for(int k=0;k<=5;++k)performance::text(g,{9+k*width/5,y+42,30,16},juce::String(-60+k*12),12,muted,juce::Justification::centred);
     }
 };
 }
@@ -260,7 +269,7 @@ public:
 namespace performance {
 class Action final : public juce::TextButton {
 public:
-    enum Kind { link, transport, lock, compact, diagnostics };
+    enum Kind { link, transport, lock, compact, diagnostics, tab, gear, reset, resizePrompt, dismiss };
     const Kind kind;
     bool stopping=false;
     Colour tone=muted;
@@ -274,6 +283,41 @@ public:
         if(!isEnabled())c=muted.withAlpha(.58f);
         if(kind==lock){
             padlock(g,getWidth()*.5f,getHeight()*.5f,c,on);
+        }else if(kind==tab){
+            if(on){g.setColour(mint);g.fillRect(r.removeFromBottom(2));}
+            performance::text(g,r,getButtonText(),17,on?ink:c,juce::Justification::centred,on);
+        }else if(kind==dismiss||kind==resizePrompt){
+            const float x=r.getCentreX(),y=r.getCentreY();
+            if(over||down)panel(g,r,line,line,5);
+            g.setColour(c);
+            g.drawLine(x-6,y+6,x+6,y-6,1.6f);
+            if(kind==dismiss)g.drawLine(x-6,y-6,x+6,y+6,1.6f);
+            else for(float d:{-1.f,1.f}){
+                const float corner=on?d:7*d,tip=on?7*d:d;
+                g.drawLine(x+corner,y-corner,x+tip,y-corner,1.6f);
+                g.drawLine(x+corner,y-corner,x+corner,y-tip,1.6f);
+            }
+        }else if(kind==gear||kind==reset){
+            const auto x=12.f,y=getHeight()*.5f;
+            g.setColour(c);
+            if(kind==gear){
+                juce::Path outline;
+                for(int i=0;i<32;++i){
+                    const auto a=juce::MathConstants<float>::twoPi*i/32;
+                    const float radius=i%4<2?8.6f:7.f;
+                    const juce::Point<float> point{x+std::cos(a)*radius,y+std::sin(a)*radius};
+                    if(i==0)outline.startNewSubPath(point);else outline.lineTo(point);
+                }
+                outline.closeSubPath();
+                g.strokePath(outline,juce::PathStrokeType(1.35f,juce::PathStrokeType::curved));
+                g.drawEllipse(x-3,y-3,6,6,1.4f);
+            }else{
+                juce::Path arc;
+                arc.addCentredArc(x,y,6,6,0,-1.4f,3.95f,true);
+                g.strokePath(arc,juce::PathStrokeType(1.5f));
+                g.drawLine(x-6,y-6,x-6,y,1.5f);g.drawLine(x-6,y-1,x-1,y-1,1.5f);
+            }
+            performance::text(g,r.withTrimmedLeft(26),getButtonText(),15,c);
         }else if(kind==transport){
             Colour fill=stopping?Colour(0xff40262b):mint;
             if(!isEnabled())fill=line;
@@ -290,14 +334,19 @@ public:
             performance::text(g,r,label,18,c,juce::Justification::centred,true);
         }else{
             if(kind==compact||over||down)
-                panel(g,r,on?Colour(0xff203a36):Colour(0xff262e38),on?mint.withAlpha(.65f):line,5);
+                panel(g,r,on?Colour(0xff1e3936):Colour(0xff242d39),on?mint.withAlpha(.65f):line,5);
             if(kind==diagnostics){
-                const auto x=10.f,y=getHeight()*.5f;
+                const int contentWidth=juce::jmin(r.getWidth(),int(juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(15.f)),getButtonText()))+54);
+                r=r.withTrimmedLeft(r.getWidth()-contentWidth);
+                const auto x=r.getX()+6.f,y=getHeight()*.5f;
                 juce::Path pulse;
                 pulse.startNewSubPath(x,y);pulse.lineTo(x+4,y);pulse.lineTo(x+7,y-6);
                 pulse.lineTo(x+11,y+6);pulse.lineTo(x+14,y);pulse.lineTo(x+18,y);
                 g.setColour(c);g.strokePath(pulse,juce::PathStrokeType(1.6f));
-                r.removeFromLeft(28);
+                r.removeFromLeft(26);
+                const float end=r.getRight()-5.f;
+                g.drawLine(end-4,y-4,end,y,1.4f);g.drawLine(end,y,end-4,y+4,1.4f);
+                r.removeFromRight(13);
             }
             performance::text(g,r.reduced(3,0),getButtonText(),15,c,juce::Justification::centred,kind==compact);
         }

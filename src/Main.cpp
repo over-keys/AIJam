@@ -190,7 +190,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         recordingStatus.setText(text,juce::dontSendNotification);
         recordingStatus.setVisible(!configuring&&text.isNotEmpty());
         deviceName.setVisible(!configuring&&text.isEmpty());
-        const auto buttonColour=recording?juce::Colour(0xffb94c54):juce::Colour(0xff29313c);
+        const auto buttonColour=recording?juce::Colour(0xffb94c54):juce::Colour(0xff242d39);
         if(recordMix.findColour(juce::TextButton::buttonColourId)!=buttonColour)recordMix.setColour(juce::TextButton::buttonColourId,buttonColour);
     }
     void toggleRecording() {
@@ -323,7 +323,7 @@ public:
         showRecording.onClick=[this]{if(lastRecording.existsAsFile())lastRecording.revealToUser();};
         panel=std::make_unique<PerformanceEditor>(*this);
         addAndMakeVisible(*panel);
-        setSize(720,636);
+        setSize(PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight+60);
     }
     ~MainComponent() override {
         panel.reset();
@@ -360,7 +360,7 @@ public:
 #ifndef AIJAM_STANDALONE_TEST
 class App final : public juce::JUCEApplication {
     struct Window final : juce::DocumentWindow {
-        Window():DocumentWindow("AI Jam",ui::bg,allButtons){setUsingNativeTitleBar(true);setContentOwned(new MainComponent,true);setResizable(true,false);setResizeLimits(650,690,1200,1000);centreWithSize(740,702);setVisible(true);}
+        Window():DocumentWindow("AI Jam",ui::bg,allButtons){setUsingNativeTitleBar(true);setContentOwned(new MainComponent,true);setResizable(true,false);setResizeLimits(650,690,1200,1000);centreWithSize(PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight+60);setVisible(true);}
         void closeButtonPressed() override {juce::JUCEApplication::getInstance()->systemRequestedQuit();}
     };
     std::unique_ptr<Window> window;

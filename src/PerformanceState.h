@@ -5,26 +5,19 @@
 #include <array>
 
 namespace jam {
-// The middle strip has one owner. Diagnostics temporarily covers the current
-// view, without changing the transport, part selection, or mix.
+// Header and footer are independent of the two performance views.
 struct PerformanceState {
-    enum class View { style, advanced, model, diagnostics };
-    View view = View::style, previous = View::style;
-    bool running = false;
+    enum class View { style, parameters };
+    View view = View::style;
+    bool running = false, modelOpen = false, diagnosticsOpen = false;
     unsigned parts = defaultRoleMask, manual = defaultRoleMask;
 
     void session(bool armed) {
         if (running == armed) return;
         running = armed;
-        view = previous = armed ? View::advanced : View::style;
+        view = armed ? View::parameters : View::style;
+        if (armed) modelOpen = false;
     }
-    void toggle(View next) {
-        if (view == next) { view = previous; previous = View::style; return; }
-        if (view == View::model || view == View::diagnostics) view = previous;
-        previous = next == View::advanced ? View::style : view;
-        view = next;
-    }
-    void style() { view = previous = View::style; }
     void setParts(unsigned value) {
         parts = value & 7u;
         if (parts) manual = parts;
