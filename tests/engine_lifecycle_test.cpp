@@ -24,7 +24,10 @@ int main(){
         in.fill(.1f); const float* inputs[]={in.data(),in.data()};float* outputs[]={left.data(),right.data()};
         // The first push primes; with 240 ms lead the first event is played in block 7.
         for(int block=0;block<10;++block) {
+            e.metersEnabled=block!=8;
             e.process(inputs,2,outputs,2,frames);
+            assert(e.inputPeak.load()==(block==8?0.f:.1f));
+            if(block>=7)assert((e.aiPeak.load()>0.f)==(block!=8));
             waitFor([&]{return e.consumed.load()>=static_cast<unsigned>(block+1);});
             // Playback is six blocks ahead; all earlier events have been published before later blocks are processed.
             if(block<7)for(int i=0;i<frames;++i)assert(left[i]==0.f&&right[i]==0.f);

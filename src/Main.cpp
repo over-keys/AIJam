@@ -44,7 +44,10 @@ class MainComponent final : public juce::Component, public performance::Host,
         return peak>0.00001f?juce::String(20.0f*std::log10(peak),1)+" dBFS":juce::String("-inf dBFS");
     }
     juce::String meterText() const {
-        return "In: "+levelText(engine.inputPeak.load())+"  |  AI: "+levelText(engine.aiPeak.load())+
+        const auto levels=engine.metersEnabled.load()
+            ? "In: "+levelText(engine.inputPeak.load())+"  |  AI: "+levelText(engine.aiPeak.load())
+            : juce::String("Meters off");
+        return levels+
             "  |  Clipped: "+juce::String(static_cast<juce::int64>(engine.clipped.load()));
     }
 
@@ -58,6 +61,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         root.setAttribute("wet",static_cast<double>(engine.wet.load()));
         root.setAttribute("dry",static_cast<double>(engine.dry.load()));
         root.setAttribute("inputLocked",inputLocked.load());
+        root.setAttribute("metersEnabled",engine.metersEnabled.load());
         root.setAttribute("offset",s.trim);
         writeGeneration(root,s.generation);
         juce::String currentAudioXml;
@@ -86,6 +90,7 @@ class MainComponent final : public juce::Component, public performance::Host,
             setSettings(std::move(s));
             // Preserve the monitor mix of older installations.
             inputLocked=root->getBoolAttribute("inputLocked",false);
+            engine.metersEnabled=root->getBoolAttribute("metersEnabled",true);
             engine.wet=static_cast<float>(juce::jlimit(0.,1.,number("wet",.8)));
             engine.dry=inputLocked.load()?0.f:static_cast<float>(juce::jlimit(0.,1.,number("dry",0)));
         }

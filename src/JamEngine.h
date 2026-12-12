@@ -255,6 +255,7 @@ public:
     std::atomic<bool> ready{false},finished{true},stopRequested{false},playing{false};
     std::atomic<std::uint64_t> consumed{0};
     std::atomic<float> lastMs{0},peakMs{0},wet{0.8f},dry{0.f};
+    std::atomic<bool> metersEnabled{true};
     std::atomic<float> meanMs{0},p95Ms{0},inputPeak{0},aiPeak{0};
     std::atomic<std::uint64_t> late{0},missing{0},gapEvents{0},processed{0},slow{0},clipped{0};
     std::atomic<unsigned> inputBacklog{0},maxBacklog{0};
@@ -316,13 +317,14 @@ public:
         const float* left=nullptr; const float* right=nullptr;
         for(int c=0;c<ni;++c) if(ins[c]) { if(!left)left=ins[c]; else if(!right){right=ins[c];break;} }
         if(!right)right=left;
+        const bool metering=metersEnabled.load(std::memory_order_relaxed);
         float inPeak=0, outPeak=0;
         std::uint64_t clipCount=0;
         for(int i=0;i<n;++i) {
             float l=left?left[i]:0.f,r=right?right[i]:0.f; float wl=0,wr=0;
             if(!std::isfinite(l))l=0;
             if(!std::isfinite(r))r=0;
-            inPeak=std::max(inPeak,std::max(std::abs(l),std::abs(r)));
+            if(metering)inPeak=std::max(inPeak,std::max(std::abs(l),std::abs(r)));
             if(live && !overflow.load(std::memory_order_relaxed)) {
                 if(captured==0)capture.start=clock;
                 capture.pcm[2*captured]=l;capture.pcm[2*captured+1]=r;
@@ -346,7 +348,7 @@ public:
                 ++clock;
             }
             const auto w=wetGain.next(a,sampleRate), x=dryGain.next(d,sampleRate);
-            outPeak=std::max(outPeak,std::max(std::abs(w*wl),std::abs(w*wr)));
+            if(metering)outPeak=std::max(outPeak,std::max(std::abs(w*wl),std::abs(w*wr)));
             sink(l,r,w*wl,w*wr);
             int channel=0;
             for(int c=0;c<no;++c) if(outs[c]) {
@@ -359,9 +361,14 @@ public:
         missing.store(gaps.samples,std::memory_order_relaxed);
         gapEvents.store(gaps.events,std::memory_order_relaxed);
         clipped.fetch_add(clipCount,std::memory_order_relaxed);
-        const float decay=std::exp(-static_cast<float>(n)/(sampleRate*0.25f));
-        inputPeak.store(std::max(inPeak,inputPeak.load(std::memory_order_relaxed)*decay),std::memory_order_relaxed);
-        aiPeak.store(std::max(outPeak,aiPeak.load(std::memory_order_relaxed)*decay),std::memory_order_relaxed);
+        if(metering){
+            const float decay=std::exp(-static_cast<float>(n)/(sampleRate*0.25f));
+            inputPeak.store(std::max(inPeak,inputPeak.load(std::memory_order_relaxed)*decay),std::memory_order_relaxed);
+            aiPeak.store(std::max(outPeak,aiPeak.load(std::memory_order_relaxed)*decay),std::memory_order_relaxed);
+        }else if(inputPeak.load(std::memory_order_relaxed)!=0.f || aiPeak.load(std::memory_order_relaxed)!=0.f){
+            inputPeak.store(0.f,std::memory_order_relaxed);
+            aiPeak.store(0.f,std::memory_order_relaxed);
+        }
         inputBacklog.store(static_cast<unsigned>(input.pending()),std::memory_order_relaxed);
     }
 };

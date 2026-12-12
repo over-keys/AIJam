@@ -96,6 +96,7 @@ public:
     void getStateInformation(juce::MemoryBlock& dest)override{
         auto s=getSettings();juce::XmlElement root("AIJAM_VST3");root.setAttribute("version",1);root.setAttribute("model",s.path);root.setAttribute("prompt",s.prompt);root.setAttribute("parts",static_cast<int>(s.parts));root.setAttribute("trim",s.trim);writeGeneration(root,s.generation);
         root.setAttribute("inputLocked",inputLocked.load());
+        root.setAttribute("metersEnabled",runtime.engine.metersEnabled.load());
         if(auto xml=params.copyState().createXml())root.addChildElement(xml.release());
         copyXmlToBinary(root,dest);
     }
@@ -105,6 +106,7 @@ public:
         runtime.resetHostState();Settings s;s.path=root->getStringAttribute("model");s.prompt=root->getStringAttribute("prompt",s.prompt);s.parts=jam::validRoleMask(root->getIntAttribute("parts",jam::defaultRoleMask));auto trim=root->getDoubleAttribute("trim");s.trim=std::isfinite(trim)?juce::jlimit(-80.,80.,trim):0.;s.generation=readGeneration(*root);setSettings(std::move(s));
         if(auto* p=root->getChildByName("PARAMETERS"))params.replaceState(juce::ValueTree::fromXml(*p));
         inputLocked=root->getBoolAttribute("inputLocked",false);
+        runtime.engine.metersEnabled=root->getBoolAttribute("metersEnabled",true);
     }
 };
 class Editor final : public juce::AudioProcessorEditor {

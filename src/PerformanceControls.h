@@ -71,24 +71,60 @@ public:
         const bool on=getToggleState();
         auto c=on?mint:ink;
         const float x=25.f,y=getHeight()*.5f;
-        panel(g,getLocalBounds(),on?Colour(0xff203a36):Colour(0xff262e38),
+        const auto fill=on?Colour(0xff203a36):Colour(0xff262e38);
+        panel(g,getLocalBounds(),fill,
               (over||down||hasKeyboardFocus(true))?ink:(on?mint.withAlpha(.7f):line));
-        g.setColour(c);
         const auto name=getButtonText();
-        if(name=="Drums"){
-            g.drawEllipse(x-10,y-5,20,6,1.4f);
-            g.drawLine(x-10,y-2,x-10,y+7,1.4f);g.drawLine(x+10,y-2,x+10,y+7,1.4f);
-            g.drawLine(x-10,y+7,x+10,y+7,1.4f);
-            g.drawLine(x-8,y-11,x-1,y-3,1.6f);g.drawLine(x+8,y-11,x+1,y-3,1.6f);
-            for(int k=-8;k<8;k+=8){g.drawLine(x+k,y+1,x+k+4,y+7,1);g.drawLine(x+k+4,y+7,x+k+8,y+1,1);}
-        }else if(name=="Bass"){
-            g.drawEllipse(x-10,y-1,11,11,1.6f);
-            g.drawLine(x-4,y+4,x+9,y-9,2);
-            g.drawLine(x-7,y+3,x-3,y+7,1.5f);
-            g.fillEllipse(x+6,y-11,5,5);
-        }else{
-            g.drawRoundedRectangle(x-11,y-8,22,16,2,1.4f);
-            for(int k=-5;k<=5;k+=5){g.drawLine(x+k,y-7,x+k,y+7,1);if(k!=0)g.fillRect(x+k-1.5f,y-7,3.f,9.f);}
+        {
+            juce::Graphics::ScopedSaveState saved(g);
+            g.setColour(c);
+            if(name=="Bass"){
+                // Long scale, offset horns and four inline tuners.
+                g.addTransform(juce::AffineTransform::scale(.79f).rotated(juce::degreesToRadians(44.f)).translated(x,y));
+                juce::Path bass;
+                bass.startNewSubPath(-1.6f,11);bass.lineTo(-1.15f,-13);
+                bass.quadraticTo(-1.2f,-14,-2.5f,-15);bass.lineTo(-2.6f,-23);
+                bass.quadraticTo(-2.7f,-25.2f,-.7f,-25.2f);bass.quadraticTo(2,-25,1.35f,-22);
+                bass.lineTo(1,-14);bass.lineTo(1.65f,11);bass.closeSubPath();
+                g.fillPath(bass);bass.clear();
+                bass.startNewSubPath(-1,7);
+                bass.cubicTo(-4.8f,8.3f,-4.3f,3.5f,-4.5f,.1f);
+                bass.cubicTo(-4.6f,-1.6f,-5.7f,-1.3f,-6.5f,.3f);
+                bass.cubicTo(-10,7.8f,-4.5f,8.1f,-7.1f,13.2f);
+                bass.cubicTo(-11.3f,21.2f,-6.1f,24.5f,-.3f,24.5f);
+                bass.cubicTo(5,24.5f,10,20.7f,6.8f,15);
+                bass.cubicTo(4.1f,10.3f,7.6f,10.2f,7.3f,6.2f);
+                bass.cubicTo(7.2f,4.6f,6,4.7f,5.4f,6.3f);
+                bass.quadraticTo(4,9.8f,1,8);bass.closeSubPath();
+                g.fillPath(bass);
+                for(int i=0;i<4;++i)g.fillRoundedRectangle(-5.3f,-23.8f+2.7f*i,4.f,1.6f,.7f);
+                g.setColour(fill);
+                g.drawLine(-3.5f,12,.1f,12,1.65f);g.drawLine(-.1f,13.3f,3.5f,13.3f,1.65f);
+                g.drawLine(-3,18,3,18,1.65f);g.fillEllipse(3.75f,18.95f,1.7f,1.7f);
+            }else if(name=="Drums"){
+                for(float side:{-1.f,1.f}){
+                    const float stand=x+12*side,top=y+(side<0?-9:-7);
+                    g.drawLine(stand,top,stand,y+7,1.6f);
+                    for(float foot:{-3.f,3.f})g.drawLine(stand,y+6,stand+foot,y+10,1.6f);
+                    juce::Path cymbal,tom;
+                    cymbal.addEllipse(-6,-1.7f,12,3.4f);
+                    tom.addRoundedRectangle(-3.8f,-3,7.6f,6,1);
+                    auto tilt=juce::AffineTransform::rotation(-.24f*side);
+                    g.fillPath(cymbal,tilt.translated(x+10*side,top));
+                    g.fillPath(tom,tilt.translated(x+4.7f*side,y-2));
+                }
+                g.setColour(fill);g.fillEllipse(x-8.3f,y-3.3f,16.6f,16.6f);
+                g.setColour(c);g.drawEllipse(x-6.2f,y-1.2f,12.4f,12.4f,2.2f);
+                g.fillEllipse(x+.3f,y+5.3f,2.8f,2.8f);
+            }else{
+                g.fillRoundedRectangle(x-14.5f,y-9.5f,29,19,2.5f);
+                g.setColour(fill);
+                for(int k:{-10,-3,3,10}){
+                    const auto key=x+.85f*k;
+                    g.drawLine(key,y-10,key,y+10,1.2f);
+                    if(k!=3)g.fillRect(key-1.7f,y-10,3.4f,12.f);
+                }
+            }
         }
         performance::text(g,getLocalBounds().reduced(48,0),name,16,c);
         auto dot=juce::Rectangle<float>(getWidth()-31.f,y-8,16,16);
@@ -177,29 +213,46 @@ public:
     }
 };
 
-class PeakMeters final : public juce::Component {
+class PeakMeters final : public juce::TextButton {
     std::array<int,2> db{{-601,-601}};
 public:
+    PeakMeters():juce::TextButton("Level meters"){
+        setComponentID("Level meters");
+        setClickingTogglesState(true);
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        setTooltip("Show or hide level meters");
+    }
     void setLevels(float input,float ai) {
         auto level=[](float v){return v<=.001f||!std::isfinite(v)?-601:juce::jlimit(-600,999,int(std::round(200*std::log10(v))));};
         std::array<int,2> next{{level(input),level(ai)}};
         if(next!=db){db=next;repaint();}
     }
-    void paint(juce::Graphics& g)override {
+    void paintButton(juce::Graphics& g,bool over,bool down)override {
+        if(!getToggleState()){
+            const float x=getWidth()*.5f,y=getHeight()*.5f;
+            auto colour=over||down||hasKeyboardFocus(true)?ink:Colour(0xff91a2b4);
+            g.setColour(colour);
+            int k=0;
+            for(float height:{8.f,15.f,10.f,17.f})
+                g.fillRoundedRectangle(x-10.5f+6*k++,y+8-height,3,height,1.5f);
+            g.setColour(well);g.drawLine(x-10,y-10,x+10,y+10,5);
+            g.setColour(colour);g.drawLine(x-10,y-10,x+10,y+10,1.8f);
+            return;
+        }
         const int width=getWidth()-69;
         const int y=(getHeight()-60)/2;
         for(int i=0;i<2;++i){
             auto colour=i?amber:mint;auto top=y+i*21;
-            text(g,{0,top,23,18},i?"AI":"IN",13,colour,juce::Justification::centredLeft,true);
+            performance::text(g,{0,top,23,18},i?"AI":"IN",13,colour,juce::Justification::centredLeft,true);
             for(int k=0;k<40;++k){
                 int x=k*width/40;
                 g.setColour((k+1)*15<=db[i]+600?(k>=38?coral:colour):Colour(0xff293440));
                 g.fillRect(24+x,top+4,juce::jmax(1,(k+1)*width/40-x-2),10);
             }
-            text(g,{width+25,top,44,18},db[i]<-600?juce::String::fromUTF8("-\xe2\x88\x9e"):juce::String(db[i]*.1,1),
+            performance::text(g,{width+25,top,44,18},db[i]<-600?juce::String::fromUTF8("-\xe2\x88\x9e"):juce::String(db[i]*.1,1),
                  13,db[i]>=0?coral:colour,juce::Justification::centredRight);
         }
-        for(int k=0;k<=5;++k)text(g,{9+k*width/5,y+42,30,16},juce::String(-60+k*12),11,muted,juce::Justification::centred);
+        for(int k=0;k<=5;++k)performance::text(g,{9+k*width/5,y+42,30,16},juce::String(-60+k*12),11,muted,juce::Justification::centred);
     }
 };
 }

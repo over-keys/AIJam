@@ -277,7 +277,9 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         health.setTooltip(glitches?"Check diagnostics for gaps, late samples or clipping":
                           "Diagnostics | Average processing time as a percentage of 40 ms");
         if(state.view==View::diagnostics)updateReadings();
-        meters.setLevels(armed&&ready?e.inputPeak.load():0.f,live?e.aiPeak.load():0.f);
+        const bool showMeters=e.metersEnabled.load();
+        meters.setToggleState(showMeters,juce::dontSendNotification);
+        if(showMeters)meters.setLevels(armed&&ready?e.inputPeak.load():0.f,live?e.aiPeak.load():0.f);
     }
 public:
     juce::Slider& wetSlider(){return wet;}
@@ -295,6 +297,11 @@ public:
         for(auto* c:std::initializer_list<juce::Component*>{&path,&prompt,&styles,&start,&model,&advanced,&resetDials,
                 &current,&automatic,&lock,&expand,&health,&context,&copy,&close,&browse,&unload,&status,
                 &wetValue,&dryValue,&meters,&wet,&dry,&notice})addAndMakeVisible(c);
+        meters.setToggleState(p.getEngine().metersEnabled.load(),juce::dontSendNotification);
+        meters.onClick=[this]{
+            p.getEngine().metersEnabled=meters.getToggleState();
+            p.settingsChanged();
+        };
         status.setComponentID("Status");
         label(status,26,mint);status.setFont(juce::FontOptions(26.f,juce::Font::bold));
         label(wetValue,17,amber,juce::Justification::centredRight);
