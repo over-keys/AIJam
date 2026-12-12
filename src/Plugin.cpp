@@ -6,23 +6,15 @@
 #include "PluginRuntime.h"
 #include "Diagnostics.h"
 #include "PluginLook.h"
-#include "PerformanceControls.h"
+#include "PerformanceEditor.h"
 #include "GenerationPanel.h"
 #include "StylePicker.h"
 #include "ModelFiles.h"
 #include <limits>
 
 namespace {
-struct Settings {
-    juce::String path{jam::defaultDownloadedModel()}, prompt{jam::builtinStyles[0].prompt};
-    unsigned parts=jam::defaultRoleMask;
-    double trim=0;
-    jam::GenerationSettings generation;
-};
-class Processor final : public juce::AudioProcessor {
-    mutable std::mutex stateMutex;
-    Settings settings;
-    std::atomic<unsigned> stateRevision{0};
+using performance::Settings;
+class Processor final : public juce::AudioProcessor, public performance::Host {
     std::atomic<float>* wetParam=nullptr;
     std::atomic<float>* dryParam=nullptr;
 public:
@@ -30,8 +22,7 @@ public:
     std::atomic<int> lastHostBlock{0};
     // Separate from the host's automated gain. A locked send must stay silent
     // even while the editor is closed. Legacy states have no lock.
-    std::atomic<bool> inputLocked{true};
-    void lockInput(bool lock) {
+    void lockInput(bool lock) override {
         if(lock)inputLocked.store(true);
         auto* gain=params.getParameter("dry");
         gain->beginChangeGesture();
@@ -49,26 +40,24 @@ public:
         p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"dry",1},"Input level",juce::NormalisableRange<float>(0.f,1.f,.01f),jam::pluginDefaultDry));
         return p;
     }
-    Settings getSettings() const {std::lock_guard<std::mutex> l(stateMutex);return settings;}
-    unsigned revision()const noexcept{return stateRevision.load();}
-    bool setSettings(Settings s){
-        // Return true only for a real change. Never call a host while holding
-        // stateMutex, as it may immediately request a copy of the state.
-        std::lock_guard<std::mutex> l(stateMutex);
-        if(s.path==settings.path && s.prompt==settings.prompt && s.parts==settings.parts &&
-           s.trim==settings.trim && s.generation==settings.generation) return false;
-        if(runtime.armed()){
-            if(s.generation.silenceSeconds!=settings.generation.silenceSeconds)
-                runtime.engine.setSilenceTimeout(s.generation.silenceSeconds);
-            if(s.generation.inputSensitivity!=settings.generation.inputSensitivity)
-                runtime.engine.setInputSensitivity(s.generation.inputSensitivity);
-            if(s.parts!=settings.parts||s.generation.units!=settings.generation.units)
-                runtime.engine.updateLiveControls(s.parts,s.generation);
-        }
-        settings=std::move(s);++stateRevision;return true;
+    jam::Engine& getEngine() override {return runtime.engine;}
+    bool armed() const override {return runtime.armed();}
+    void stopSession() override {runtime.stop();}
+    void unload() override {runtime.unload();}
+    int rateHz() const override {return runtime.sampleRate();}
+    int blockSize() const override {const auto n=lastHostBlock.load();return n?n:getBlockSize();}
+    bool interrupted() const override {return runtime.hostInterrupted.load();}
+    juce::String warning() const override {return interrupted()?"Host paused. Restart the session.":"";}
+    void settingsChanged() override {
+        updateHostDisplay(juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged(true));
     }
-    bool validModel(const Settings& s)const {return juce::File::isAbsolutePath(s.path)&&juce::File(s.path).existsAsFile();}
-    bool start(){auto s=getSettings();if(!validModel(s))return false;jam::Config cfg{s.path.toStdString(),s.prompt.toStdString(),std::string(jam::roleToken(s.parts))};cfg.generation=s.generation;return runtime.start(std::move(cfg),s.trim);}
+    juce::String timingReport() const override {
+        const auto hz=rateHz();
+        const auto lead=hz?juce::String(jam::pluginLead(hz,getSettings().trim)*1000.0/hz,2)+" ms":juce::String("unavailable");
+        return "Host block (last / nominal): "+juce::String(lastHostBlock.load())+" / "+juce::String(getBlockSize())+
+               " samples | Scheduled lead: "+lead;
+    }
+    bool start() override {auto s=getSettings();if(!validModel(s))return false;jam::Config cfg{s.path.toStdString(),s.prompt.toStdString(),std::string(jam::roleToken(s.parts))};cfg.generation=s.generation;return runtime.start(std::move(cfg),s.trim);}
     const juce::String getName() const override{return "AI Jam";}
     bool acceptsMidi()const override{return false;}
     bool producesMidi()const override{return false;}
@@ -118,7 +107,18 @@ public:
         inputLocked=root->getBoolAttribute("inputLocked",false);
     }
 };
-#include "PerformanceEditor.h"
+class Editor final : public juce::AudioProcessorEditor {
+    PerformanceEditor panel;
+    juce::AudioProcessorValueTreeState::SliderAttachment wetAttach,dryAttach;
+public:
+    explicit Editor(Processor& proc):AudioProcessorEditor(proc),panel(proc),
+        wetAttach(proc.params,"wet",panel.wetSlider()),dryAttach(proc.params,"dry",panel.drySlider()) {
+        addAndMakeVisible(panel);
+        panel.syncMix();
+        setSize(680,576);setResizable(true,false);setResizeLimits(620,576,1000,800);
+    }
+    void resized() override {panel.setBounds(getLocalBounds());}
+};
 juce::AudioProcessorEditor* Processor::createEditor(){return new Editor(*this);}
 }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new Processor();}

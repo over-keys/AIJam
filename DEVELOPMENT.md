@@ -48,11 +48,14 @@ Linuxでは `bash scripts/test-core.sh` を実行します。Windowsではx64の
 1. 配布用エンジンで日本語と空白を含むパスのQ8・F16をそれぞれ開き、Start、Stop、再開、Unloadを確認します。WindowsのシステムロケールでUTF-8を有効にしていない環境を含めます。
 2. DAWでプロジェクトを保存し、パートまたはSilence timeoutだけを変更して保存確認の有無を調べます。保存後に開き直して設定を照合します。旧プロジェクトでは4秒と表示されることを確認します。
 3. 64サンプルでStopし、44.1、48、96 kHzに切り替えます。Dry 0の再開先で先頭サンプルから無音になることを録音で確認します。96 kHzではStartは無効です。
-4. Copy diagnosticsのGPU名、VRAM、ドライバー、ホスト、補正値を実際の環境と照合します。ファイル名から種別を判別できないモデルはunknown、情報を取得できないドライバーはunavailableになります。
+4. Copy reportのGPU名、VRAM、ドライバー、ホスト、補正値を実際の環境と照合します。ファイル名から種別を判別できないモデルはunknown、情報を取得できないドライバーはunavailableになります。
 
-## VST3エディターの検証
+## v0.2.1 候補の共通エディターの検証
 
 - 音量パラメーターのIDは `wet` と `dry` のままです。新しいプロジェクトでは `inputLocked` を有効にします。属性のない旧プロジェクトは原音の設定とオートメーションを維持します。ロックの判定はエディターを閉じている間もブロック単位で行い、既存のゲインランプを使います。
-- メーターは既存のピーク値を読み、0.1 dB単位の表示値が変わったときだけ再描画します。GUIの更新周期は演奏中・入力待ちが10 Hz、停止中が4 Hzです。フェーダーはタイマーを介さずホストパラメーターに接続します。
-- LinuxのX11環境でJUCE 8.0.12と開発用ヘッダー（X11、Xext、Xinerama、Xrandr、Xcursor、FreeType、Fontconfig、zlibなど）を用意し、`bash tests/ui/run-linux.sh /path/to/JUCE` を実行します。任意で `AIJAM_SNAPSHOTS` に既存ディレクトリの絶対パスを指定すると、実際のJUCE描画をPNGに出力します。プリセットの保存先はテスト用に分離します。
+- メーターは既存のピーク値を読み、0.1 dB単位の表示値が変わったときだけ再描画します。GUIの更新周期は演奏中・入力待ちが10 Hz、停止中が4 Hzです。フェーダーの変更はタイマーを介さず、VST3ではホストパラメーター、Standaloneではエンジンの音量設定に反映します。
+- LinuxのX11環境でJUCE 8.0.12と開発用ヘッダー（X11、Xext、Xinerama、Xrandr、Xcursor、FreeType、Fontconfig、ALSA、zlibなど）を用意し、`bash tests/ui/run-linux.sh /path/to/JUCE` を実行します。任意で `AIJAM_SNAPSHOTS` に既存ディレクトリの絶対パスを指定すると、実際のJUCE描画をPNGに出力します。プリセットの保存先はテスト用に分離します。
 - エディターとプロセッサーは製品コードを使い、推論は `tests/mock` で代替します。このテストからGPU負荷や実機レイテンシーは評価できません。Windows実機では本番用モデルでホストのバイパス、画面の再表示、連続演奏中のパートとノブの変更、原音のオートメーション、GapsとLate samplesの推移を確認してください。
+- 共通の `PerformanceEditor` と `PerformanceHost.h` が画面とライブ設定を管理します。Standaloneでは `settings.xml` の従来の `offset`、`dry`、`wet`、`DEVICESETUP` を引き継ぎます。ロックの有無を `inputLocked` に追加し、従来の設定はロック解除状態で復元します。
+- Standaloneの手動停止では録音を終了し、モニター出力の最後のサンプルを最大5 msでゼロまで減衰させます。機器切断時は直ちに出力を止め、次回にフェードを持ち越しません。機器変更は停止中のみ可能です。
+- Standaloneのテストは模擬デバイスをJUCEのAudioDeviceManagerに登録します。実際のコールバックを通し、音量、録音データ、バッファー、遅延補正、設定復元、機器切断を確認します。ASIOドライバーとCUDAでの実演テストはWindows環境で別途行います。

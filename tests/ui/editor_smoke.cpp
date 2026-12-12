@@ -1,31 +1,11 @@
 // Portable JUCE editor and processor integration test. Link with the same JUCE
 // modules as the plugin, tests/mock first on the include path, without CUDA.
 #include "../../src/Plugin.cpp"
-#include <iostream>
-#include <stdexcept>
+#include "UiTest.h"
 
 namespace {
-void require(bool ok,const char* reason) { if(!ok)throw std::runtime_error(reason); }
-void pump(int ms){juce::MessageManager::getInstance()->runDispatchLoopUntil(ms);}
-template<class T> T& control(juce::Component& editor,const char* id) {
-    auto* child=dynamic_cast<T*>(editor.findChildWithID(id));
-    require(child!=nullptr,id);
-    return *child;
-}
-void snapshot(juce::Component& editor,const juce::String& name){
-    auto dir=juce::SystemStats::getEnvironmentVariable("AIJAM_SNAPSHOTS",{});
-    if(dir.isEmpty())return;
-    auto file=juce::File(dir).getChildFile(name+".png");
-    juce::FileOutputStream out(file);
-    require(out.openedOk(),"output");
-    out.setPosition(0);out.truncate();
-    auto image=editor.createComponentSnapshot(editor.getLocalBounds());
-    require(juce::PNGImageFormat{}.writeImageToStream(image,out),"snapshot");
-}
 void run(){
-    const auto home=juce::SystemStats::getEnvironmentVariable("AIJAM_TEST_HOME",{});
-    require(home.isNotEmpty()&&juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
-            .isAChildOf(juce::File(home)),"set isolated HOME with tests/ui/run-linux.sh");
+    isolatedHome();
     auto p=std::make_unique<Processor>();
     p->setRateAndBufferSizeDetails(48000,256);
     p->prepareToPlay(48000,256);
@@ -160,15 +140,32 @@ void run(){
     click("Diagnostics");snapshot(*editor,"diagnostics");click("Close");
     require(dial("Style").isVisible(),"restore knobs");
     for(auto size:{std::pair{620,576},std::pair{1000,800},std::pair{680,576}}){
+        // This test drives the host synchronously. Keep delivering blocks between
+        // PNG captures so a slow series of captures cannot mimic a host pause.
+        process(.2f);
+        require(!p->runtime.hostInterrupted.load(),"host paused during capture");
         editor->setSize(size.first,size.second);
-        for(int i=0;i<editor->getNumChildComponents();++i){
-            auto* c=editor->getChildComponent(i);
+        auto& panel=control<PerformanceEditor>(*editor,"Performance");
+        require(panel.getBounds()==editor->getLocalBounds(),"panel size");
+        const auto& footer=control<juce::Button>(panel,"Engine");
+        require(footer.getWidth()>=300&&!footer.getBounds().intersects(control<juce::Button>(panel,"Diagnostics").getBounds()),
+                "room for model, sample rate and block size");
+        for(int i=0;i<panel.getNumChildComponents();++i){
+            auto* c=panel.getChildComponent(i);
             if(c->isVisible())require(editor->getLocalBounds().contains(c->getBounds()),"bounds");
         }
         snapshot(*editor,"size"+juce::String(size.first));
     }
+    process(.18f);
+    require(p->runtime.armed(),"active before editor close");
     editor.reset();play(8,.18f);require(p->runtime.armed(),"close keeps session");
+    p->params.getParameter("wet")->setValueNotifyingHost(.43f);
+    dry->setValueNotifyingHost(.72f);
     open();require(dial("Style").isVisible()&&!dial("Trim").isEnabled(),"reopen live");
+    require(std::abs(dial("wet").getValue()-.43)<.001&&!dial("dry").isEnabled(),"automation while editor closed");
+    click("Original input lock");
+    require(dry->getValue()==0.f&&dial("dry").getValue()==0.,"clear automated dry before unlock");
+    click("Original input lock");
     click("Start");pump(340);require(p->runtime.engine.finished,"stop");
     require(control<juce::TextEditor>(*editor,"Prompt").isVisible(),"restore editor");
     juce::MemoryBlock current;

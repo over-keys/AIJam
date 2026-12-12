@@ -1,11 +1,15 @@
 #pragma once
-// Included after Processor in Plugin.cpp. The signal path and session live in
-// Processor, so closing and reopening the editor never restarts the engine.
-class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
+#include "PerformanceHost.h"
+#include "PerformanceControls.h"
+#include "StylePicker.h"
+#include "GenerationPanel.h"
+#include "Diagnostics.h"
+
+class PerformanceEditor final : public juce::Component, private juce::Timer {
     using Rect=performance::Rect;
     using Action=performance::Action;
     using View=jam::PerformanceState::View;
-    Processor& p;
+    performance::Host& p;
     performance::Look look;
     juce::TooltipWindow hints{this,650};
     jam::PerformanceState state;
@@ -20,12 +24,12 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
            expand{"Expand"}, health{"Diagnostics",Action::diagnostics}, context{"Engine"}, copy{"Copy report"}, close{"Close"};
     juce::TextButton browse{"Browse..."},unload{"Unload"};
     juce::Label status,wetValue,dryValue,notice;
-    juce::AudioProcessorValueTreeState::SliderAttachment wetAttach,dryAttach;
     std::unique_ptr<juce::FileChooser> chooser;
     Rect screen,strip,left,right,foot;
     std::array<Rect,4> headings;
     std::array<juce::Label,6> readings;
     unsigned previousBacklog=0,seen=0;
+    std::uint64_t lastClips=0;
     bool restoring=false,expanded=false,armed=false,busy=false,usableModel=false;
     double noticeUntil=0,resetUntil=0;
     bool retained=false;
@@ -68,8 +72,11 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
         g.silenceSeconds=(int)dials[6].getValue();
         if(p.setSettings({path.getText(),prompt.getText(),state.parts,dials[7].getValue(),g})){
             seen=p.revision();
-            p.updateHostDisplay(juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged(true));
+            p.settingsChanged();
         }
+    }
+    void publishMix() {
+        p.mixChanged(static_cast<float>(wet.getValue()),p.inputLocked.load()?0.f:static_cast<float>(dry.getValue()));
     }
     void updateWet() {
         wetValue.setText(juce::String(wet.getValue(),2),juce::dontSendNotification);
@@ -120,7 +127,7 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
         current.setTooltip(styles.currentName()+" | Show prompt");
         path.setVisible(config);path.setReadOnly(busy);
         browse.setVisible(config);browse.setEnabled(!busy);
-        unload.setVisible(config);unload.setEnabled(!busy&&p.runtime.engine.retained.load());
+        unload.setVisible(config);unload.setEnabled(!busy&&p.getEngine().retained.load());
         close.setVisible(config||stats);copy.setVisible(stats);
         for(auto& v:readings)v.setVisible(stats);
         for(size_t i=0;i<8;++i){
@@ -142,14 +149,14 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
     void selectModel() {
         if(busy||chooser)return;
         chooser=std::make_unique<juce::FileChooser>("Select Magenta RealTime 3 GGUF",jam::downloadedModelsDirectory(),"*.gguf");
-        auto safe=juce::Component::SafePointer<Editor>(this);
+        auto safe=juce::Component::SafePointer<PerformanceEditor>(this);
         const auto rev=seen;
         chooser->launchAsync(juce::FileBrowserComponent::openMode|juce::FileBrowserComponent::canSelectFiles,
             [safe,rev](const juce::FileChooser& fc){
                 if(!safe)return;
                 const auto f=fc.getResult();
                 safe->chooser.reset();
-                if(!f.existsAsFile()||!safe->p.runtime.engine.finished.load()||safe->p.revision()!=rev)return;
+                if(!f.existsAsFile()||!safe->p.getEngine().finished.load()||safe->p.revision()!=rev)return;
                 safe->path.setText(f.getFullPathName(),false);
                 safe->usableModel=true;safe->store();
                 safe->state.style();safe->refresh();safe->timerCallback();
@@ -157,49 +164,60 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
     }
     void transport() {
         noticeUntil=0;
-        if(p.runtime.armed())p.runtime.stop();
-        else if(p.runtime.engine.finished.load()){
+        if(p.armed())p.stopSession();
+        else if(!p.draining()&&p.getEngine().finished.load()){
             if(seen!=p.revision()){load();refresh();return;}
+            if(p.hasDeviceSettings()&&!jam::supportedRate(p.rateHz())){p.openDeviceSettings();return;}
             store();
             usableModel=p.validModel(p.getSettings());
             if(!usableModel){selectModel();return;}
             if(prompt.getText().trim().isEmpty()){
                 changeView(View::style);prompt.grabKeyboardFocus();message("Enter a prompt or choose a style.");return;
             }
-            try{if(!p.start())message("Check model and host sample rate.");}
+            try{if(!p.start())message(p.warning().isNotEmpty()?p.warning():"Check model and sample rate.");}
             catch(const std::exception& ex){message(juce::String(ex.what()));}
         }
         timerCallback();
     }
     void updateReadings() {
-        const auto& e=p.runtime.engine;
+        const auto& e=p.getEngine();
+        if(const auto clips=e.clipped.load();clips!=lastClips){lastClips=clips;repaint(strip.withHeight(30));}
         const auto ms=[&](float v){return e.processed.load()?juce::String(v,1)+" ms":juce::String("--");};
         const juce::String data[]={ms(e.meanMs.load()),ms(e.p95Ms.load()),ms(e.peakMs.load()),
             juce::String((juce::int64)e.gapEvents.load()),juce::String((juce::int64)e.late.load()),
             juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load())};
         for(int i=0;i<6;++i)readings[i].setText(data[i],juce::dontSendNotification);
     }
-    juce::String diagnostic()const{auto& e=p.runtime.engine;return "Compute avg / P95 / peak: "+juce::String(e.meanMs.load(),1)+" / "+juce::String(e.p95Ms.load(),1)+" / "+juce::String(e.peakMs.load(),1)+" ms\nGaps: "+juce::String((juce::int64)e.gapEvents.load())+"  |  Late: "+juce::String((juce::int64)e.late.load())+" samples  |  Queue: "+juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load())+"\nWet clips: "+juce::String((juce::int64)e.clipped.load())+"  |  Model loads: "+juce::String((int)e.modelLoads.load());}
+    juce::String diagnostic() const {
+        const auto& e=p.getEngine();
+        const auto clips=p.hasDeviceSettings()?"\nMonitor clips: ":"\nWet clips: ";
+        return "Compute avg / P95 / peak: "+juce::String(e.meanMs.load(),1)+" / "+
+            juce::String(e.p95Ms.load(),1)+" / "+juce::String(e.peakMs.load(),1)+" ms"+
+            "\nGaps: "+juce::String((juce::int64)e.gapEvents.load())+
+            "  |  Late: "+juce::String((juce::int64)e.late.load())+" samples  |  Queue: "+
+            juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load())+
+            clips+juce::String((juce::int64)e.clipped.load())+
+            "  |  Model loads: "+juce::String((int)e.modelLoads.load());
+    }
     void copyDiagnostics()const {
         const auto settings=p.getSettings();
-        const auto hz=p.runtime.sampleRate();
-        auto& engine=p.runtime.engine;
+        auto& engine=p.getEngine();
         const auto file=settings.path.fromLastOccurrenceOf("\\",false,false).fromLastOccurrenceOf("/",false,false);
-        const auto lead=hz ? juce::String(jam::pluginLead(hz,settings.trim)*1000.0/hz,2)+" ms" : juce::String("unavailable");
         const auto report=jam::reportHeader()+"\n"+juce::String(engine.getStatus())+"\n"+context.getButtonText()+" | "+health.getButtonText()+
-            "\nHost block (last / nominal): "+juce::String(p.lastHostBlock.load())+" / "+juce::String(p.getBlockSize())+" samples"+
+            "\n"+p.timingReport()+
             "\nSelected model (filename hint): "+jam::modelFormat(file)+" | Parts: "+juce::String(jam::roleToken(settings.parts).data())+
-            "\nTiming trim: "+juce::String(settings.trim,1)+" ms | Scheduled lead: "+lead+
+            "\nTiming trim: "+juce::String(settings.trim,1)+" ms"+
             "\n"+generationSummary(settings.generation)+"\n"+diagnostic()+
             "\nSteps over 40 ms / total: "+juce::String((juce::int64)engine.slow.load())+" / "+juce::String((juce::int64)engine.processed.load());
         juce::SystemClipboard::copyTextToClipboard(report);
     }
     void timerCallback() override {
         using namespace performance;
-        auto& e=p.runtime.engine;
-        const auto hz=p.runtime.sampleRate();
+        p.service();
+        auto& e=p.getEngine();
+        const auto hz=p.rateHz();
         const bool wasBusy=busy,wasArmed=armed;
-        busy=!e.finished.load();armed=p.runtime.armed();
+        busy=p.draining()||!e.finished.load();armed=p.armed();
         const bool changed=seen!=p.revision();
         if(changed)load();
         if(wasArmed!=armed)state.session(armed);
@@ -217,14 +235,15 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
         const bool ready=e.ready.load(), live=armed&&e.playing.load();
         auto msg=juce::String(e.getStatus());
         const bool failure=!busy&&(msg.startsWith("Error:")||msg.startsWith("Input queue"));
-        const bool interrupted=!busy&&p.runtime.hostInterrupted.load();
+        const bool interrupted=!busy&&p.interrupted();
         const bool unsupported=!jam::supportedRate(hz);
         const auto pending=e.inputBacklog.load();
         loadMeter=jam::LoadMeter::evaluate(e.processed.load(),e.meanMs.load(),e.p95Ms.load(),pending,previousBacklog);
         previousBacklog=armed?pending:0;
         const bool overload=live&&loadMeter.level==jam::LoadMeter::overloaded;
+        const bool glitches=armed&&(e.clipped.load()||e.gapEvents.load()||e.late.load());
         const auto labelText=armed?(live?"Live":ready?"Waiting":"Loading"):
-            busy?(msg.startsWith("Releasing")?"Unloading":"Stopping"):unsupported?"Host rate":
+            busy?(msg.startsWith("Releasing")?"Unloading":"Stopping"):unsupported?(p.hasDeviceSettings()?"Audio":"Host rate"):
             failure?"Error":interrupted?"Paused":!usableModel?"Setup":"Ready";
         const bool pendingAction=(!armed&&(unsupported||interrupted||!usableModel))||(busy&&!live);
         const auto lamp=overload||failure?coral:pendingAction?amber:mint;
@@ -235,13 +254,11 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
         status.setText(labelText,juce::dontSendNotification);
         status.setTooltip(msg);
         start.stopping=armed;
-        start.setButtonText(armed?(ready?"Stop":"Cancel"):busy?"Wait":!usableModel?"Model...":"Start");
-        start.setEnabled(armed||(!busy&&(!unsupported||!usableModel)));
+        start.setButtonText(armed?(ready?"Stop":"Cancel"):busy?"Wait":unsupported&&p.hasDeviceSettings()?"Audio...":!usableModel?"Model...":"Start");
+        start.setEnabled(armed||(!busy&&(!unsupported||!usableModel||p.hasDeviceSettings())));
         if(now>=noticeUntil){
-            juce::String problem;
-            if(failure)problem=msg;
-            else if(interrupted)problem="Host paused. Restart the session.";
-            else if(unsupported)problem="Set host to 44.1 or 48 kHz.";
+            auto problem=failure?msg:p.warning();
+            if(problem.isEmpty()&&unsupported)problem=p.hasDeviceSettings()?"Select 44.1 or 48 kHz, input and stereo output.":"Set host to 44.1 or 48 kHz.";
             notice.setText(problem,juce::dontSendNotification);notice.setTooltip(problem);
             notice.setVisible(problem.isNotEmpty());context.setVisible(problem.isEmpty());
         }
@@ -251,21 +268,30 @@ class Editor final : public juce::AudioProcessorEditor, private juce::Timer {
             info.add(format=="unknown"?"GGUF":format);
         }
         if(hz>0)info.add(juce::String(hz/1000.,hz==44100?1:0)+" kHz");
-        const auto block=p.lastHostBlock.load();
-        const auto samples=block?block:p.getBlockSize();
+        const auto samples=p.blockSize();
         if(samples>0)info.add(juce::String(samples)+" samples");
         context.setButtonText(info.joinIntoString("    |    "));
         const bool measured=live&&loadMeter.level!=jam::LoadMeter::idle;
-        health.colour(overload?coral:measured?(loadMeter.level==jam::LoadMeter::high?amber:mint):muted);
+        health.colour(overload?coral:glitches?amber:measured?(loadMeter.level==jam::LoadMeter::high?amber:mint):muted);
         health.setButtonText(!measured?"Diagnostics":juce::String(loadMeter.label())+"   "+juce::String(loadMeter.percent)+"%");
+        health.setTooltip(glitches?"Check diagnostics for gaps, late samples or clipping":
+                          "Diagnostics | Average processing time as a percentage of 40 ms");
         if(state.view==View::diagnostics)updateReadings();
         meters.setLevels(armed&&ready?e.inputPeak.load():0.f,live?e.aiPeak.load():0.f);
     }
 public:
-    explicit Editor(Processor& proc):AudioProcessorEditor(proc),p(proc),
-        wetAttach(p.params,"wet",wet),dryAttach(p.params,"dry",dry) {
+    juce::Slider& wetSlider(){return wet;}
+    juce::Slider& drySlider(){return dry;}
+    void syncMix(){updateMix();}
+    void refreshStatus(){timerCallback();}
+    explicit PerformanceEditor(performance::Host& host):p(host) {
         using namespace performance;
+        setComponentID("Performance");
         setLookAndFeel(&look);
+        for(auto* s:{&wet,&dry})s->setRange(0,1,.01);
+        wet.setValue(p.getEngine().wet.load(),juce::dontSendNotification);
+        dry.setValue(p.inputLocked.load()?0.f:p.getEngine().dry.load(),juce::dontSendNotification);
+        wet.setDoubleClickReturnValue(true,.8);dry.setDoubleClickReturnValue(true,0.);
         for(auto* c:std::initializer_list<juce::Component*>{&path,&prompt,&styles,&start,&model,&advanced,&resetDials,
                 &current,&automatic,&lock,&expand,&health,&context,&copy,&close,&browse,&unload,&status,
                 &wetValue,&dryValue,&meters,&wet,&dry,&notice})addAndMakeVisible(c);
@@ -306,22 +332,26 @@ public:
         close.onClick=[this]{changeView(state.view);};
         expand.onClick=[this]{expanded=!expanded;refresh();prompt.grabKeyboardFocus();};
         health.onClick=[this]{changeView(View::diagnostics);};
-        health.setTooltip("Diagnostics | Average processing time as a percentage of 40 ms");
         wet.setTitle("AI accompaniment");dry.setTitle("Original input");
         wet.setComponentID("wet");dry.setComponentID("dry");dry.input=true;
-        wet.onValueChange=[this]{updateWet();};
+        wet.onValueChange=[this]{updateWet();publishMix();};
         dry.onValueChange=[this]{
+            publishMix();
             if(!p.inputLocked.load())dryValue.setText(juce::String(dry.getValue(),2),juce::dontSendNotification);
         };
-        lock.onClick=[this]{p.lockInput(!p.inputLocked.load());updateMix();};
+        lock.onClick=[this]{
+            p.lockInput(!p.inputLocked.load());
+            dry.setValue(0.,juce::dontSendNotification);
+            updateMix();
+        };
         start.onClick=[this]{transport();};
         browse.onClick=[this]{selectModel();};
-        unload.onClick=[this]{p.runtime.unload();timerCallback();};
+        unload.onClick=[this]{p.unload();timerCallback();};
         copy.onClick=[this]{copyDiagnostics();message("Report copied");};
-        setSize(680,576);setResizable(true,false);setResizeLimits(620,576,1000,800);
+        setSize(680,576);
         load();refresh();timerCallback();startTimerHz(busy?10:4);
     }
-    ~Editor() override {stopTimer();setLookAndFeel(nullptr);}
+    ~PerformanceEditor() override {stopTimer();setLookAndFeel(nullptr);}
     bool keyPressed(const juce::KeyPress& k) override {
         if(k!=juce::KeyPress::escapeKey)return false;
         if(expanded){expanded=false;refresh();return true;}
@@ -416,10 +446,11 @@ public:
             }
             break;
         case View::model:
-            heading(strip.withHeight(30),p.runtime.engine.retained.load()?"GGUF MODEL    /    GPU CACHE ACTIVE":"GGUF MODEL");
+            heading(strip.withHeight(30),p.getEngine().retained.load()?"GGUF MODEL    /    GPU CACHE ACTIVE":"GGUF MODEL");
             break;
         case View::diagnostics:{
-            heading(strip.withHeight(30),"DIAGNOSTICS");
+            const auto clips=lastClips;
+            heading(strip.withHeight(30),clips?"DIAGNOSTICS    /    CLIPS  "+juce::String((juce::int64)clips):juce::String("DIAGNOSTICS"));
             panel(g,strip.withTrimmedTop(35),well,line);
             const char* names[]={"Average","P95","Peak","Gaps","Late samples","Queue / max"};
             for(int i=0;i<6;++i)

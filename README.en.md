@@ -56,6 +56,12 @@ Locking **Original input** sets its level to zero and prevents host gain automat
 | **Silence** | Keep playing for 1–10 seconds after input falls below the threshold (default 4), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
 | **Reset → Confirm** | Restore all enabled knobs to their defaults. Trim stays unchanged during a session. |
 
+## Standalone (experimental)
+
+[Build from source](docs/BUILD-CANDIDATE.md) with `./build.ps1 -Target Standalone`. The playing controls and saved styles are shared with the VST3. Select **Audio** while stopped, choose a mono or stereo input, stereo output and 44.1 or 48 kHz, then click **Done**. Standalone compensates for the device's reported input and output latency.
+
+While waiting or playing, **Record mix** records the original instrument and the level-adjusted accompaniment to a stereo float WAV in Music/AI Jam. **Original input** only controls monitoring. Locking it keeps your instrument in the recording. **Stop recording** ends the take and leaves the session running. **Show file** reveals the saved WAV.
+
 ## Playing with AI Jam
 
 The accompaniment can be erratic or sit off the beat when you first start playing. Keep playing confidently at your intended beat and tempo so the AI has a chance to follow. The same applies if you change your playing style or tempo mid-performance. To change the on-screen **Style** preset, stop the session first.
@@ -86,6 +92,8 @@ Click **Diagnostics** or the live load reading in the lower right to open the de
 ## What has been tested
 
 The repository also contains source code for an experimental standalone version. Only the VST3 binary is officially distributed. Building or distributing the standalone version requires compliance with the applicable AI Jam, JUCE, Steinberg ASIO and NVIDIA CUDA licence terms.
+
+The v0.2.1 candidate shares the performance editor between VST3 and Standalone. Both interfaces were tested on Linux using simulated inference. Windows hardware validation is pending for this candidate.
 
 Version 0.2.0 was tested on Windows 11 x64 with an RTX 5070 and Q8 in a dedicated VST3 host at 44.1 and 48 kHz, with 256-sample buffers. We verified live changes to parts, knobs, and faders, recovery after silence, and continued playback while closing and reopening the editor.
 
