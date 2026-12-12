@@ -64,7 +64,7 @@ The accompaniment can be erratic or sit off the beat when you first start playin
 
 ## Reading the live load indicator
 
-Starting in v0.1.7, **Stable 40%** means generating 40 ms of accompaniment takes an average of 16 ms. The percentage measures time spent per step. It differs from overall GPU utilization. The mean and 95th percentile (P95) use up to 128 recent generation steps.
+Starting in v0.2.0, **Stable 40%** means generating 40 ms of accompaniment takes an average of 16 ms. The percentage measures time spent per step. It differs from overall GPU utilization. The mean and 95th percentile (P95) use up to 128 recent generation steps.
 
 | Indicator | What to do |
 |---|---|
@@ -87,9 +87,9 @@ Click **Diagnostics** or the live load reading in the lower right to open the de
 
 The repository also contains source code for an experimental standalone version. Only the VST3 binary is officially distributed. Building or distributing the standalone version requires compliance with the applicable AI Jam, JUCE, Steinberg ASIO and NVIDIA CUDA licence terms.
 
-These hardware results are from earlier builds. Windows hardware validation of the v0.1.7 changes is pending.
+Version 0.2.0 was tested on Windows 11 x64 with an RTX 5070 and Q8 in a dedicated VST3 host at 44.1 and 48 kHz, with 256-sample buffers. We verified live changes to parts, knobs, and faders, recovery after silence, and continued playback while closing and reopening the editor.
 
-On Windows 11 x64 with an RTX 5070, Q8 generated accompaniment in a dedicated VST3 test host, and the memory-fix VST3 loaded successfully. The corrected shared engine also ran continuously for about three minutes in Standalone with F16. End-to-end tests of the corrected build in SONAR and Gig Performer / SYNCROOM, and hardware tests on other GPU series, remain pending.
+End-to-end testing in SONAR and Gig Performer / SYNCROOM and hardware testing on other GPU series are pending.
 
 ## Licensing
 

@@ -338,7 +338,7 @@ public:
         foot=area.removeFromBottom(40+extra/16);
         auto bottom=foot;
         health.setBounds(bottom.removeFromRight(158).reduced(1,4));
-        notice.setBounds(bottom);context.setBounds(bottom.removeFromLeft(230).reduced(0,4));
+        notice.setBounds(bottom);context.setBounds(bottom.removeFromLeft(300).reduced(0,4));
         area.removeFromTop(15);
         screen=area.removeFromTop(89+extra/7);
         auto bar=screen.reduced(16,0);
