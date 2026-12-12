@@ -122,11 +122,12 @@ public:
             if(auto* e=selected()){
                 if(compact && edited && e->prompt!=prompt.getText()){
                     const auto next=*e;
+                    const juce::Component::SafePointer<StylePicker> safe(this);
                     combo.setSelectedId(0,juce::dontSendNotification);
                     updateDelete();
                     juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon,
                         "Discard prompt edits?", "Switch to "+next.name+"?", "Switch", "Cancel", this,
-                        juce::ModalCallbackFunction::create([safe=juce::Component::SafePointer<StylePicker>(this),next](int result){
+                        juce::ModalCallbackFunction::create([safe,next](int result){
                             if(result==1 && safe)safe->chooseEntry(next);
                         }));
                 }else chooseEntry(*e);
