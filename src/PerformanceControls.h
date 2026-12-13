@@ -147,6 +147,19 @@ public:
 class Dial final : public juce::Slider {
     size_t index=0;
 public:
+    void updateHint(){
+        static constexpr const char* hints[]={
+            "How closely the AI follows your prompt",
+            "How closely the AI follows your playing",
+            "How strongly the AI follows the selected parts",
+            "Higher values add more variation",
+            "How many choices the AI considers at each step",
+            "Higher values detect quieter playing",
+            "How long to wait in silence before returning to standby",
+            "Move the accompaniment earlier (-) or later (+)"
+        };
+        setTooltip(juce::String(hints[index])+(isEnabled()?" | Double-click to reset":" | Stop to adjust"));
+    }
     void setup(size_t i){
         index=i;
         auto s=jam::dialSpec(i);
@@ -163,7 +176,7 @@ public:
         if(i==7)setTextValueSuffix(" ms");
         auto name=i<5?jam::generationSpecs[i].label:i==6?"Silence timeout":i==7?"Timing trim":s.name;
         setTitle(name);
-        setTooltip(juce::String(name)+" | Double-click to reset");
+        updateHint();
     }
     double proportionOfLengthToValue(double p)override {
         return index<5?jam::GenerationSettings::fromPosition(index,p):juce::Slider::proportionOfLengthToValue(p);

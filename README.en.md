@@ -36,11 +36,13 @@ Send AI Jam’s output to your monitor or master, keeping it out of the effect�
 | **Model** | Select the Q8 or F16 model file in the top right. |
 | **Style / Prompt** | Pick a preset or describe the feel and instrumentation you want. Use the arrows in the prompt field to expand or collapse it. |
 | **Parts** | Select Bass, Drums, or Other. New settings start with **Drums only**. Turn them all off for automatic part selection. |
-| **IN / AI** | Click the meters to stop peak measurement and hide the levels. Click the centre icon to resume. Volume and recording are unaffected. |
+| **IN / AI** | Check **IN** before pressing **Start** to see whether audio is reaching AI Jam. Click the meters to stop peak measurement and hide the levels. Click the centre icon to resume. Volume and recording are unaffected. |
 | **AI accompaniment / Original input** | Set the accompaniment and original input levels independently. |
 | **Parameters → Trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
 
-**Start** opens **Parameters**. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
+Press **Esc** to collapse the expanded prompt or close Model or Diagnostics. Your prompt is preserved.
+
+**Start** opens **Parameters**. Hover over a knob for a description. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
 
 Use **Save** to name a preset. **Delete** removes user presets. Each preset stores just the name and prompt. Built-in styles are protected.
 
@@ -61,7 +63,7 @@ Locking **Original input** sets its level to zero and prevents host gain automat
 
 [Build from source](docs/BUILD-CANDIDATE.md) with `./build.ps1 -Target Standalone`. The playing controls and saved styles are shared with the VST3. Select **Audio** while stopped, choose a mono or stereo input, stereo output and 44.1 or 48 kHz, then click **Done**. Standalone compensates for the device's reported input and output latency.
 
-While waiting or playing, **Record mix** records the original instrument and the level-adjusted accompaniment to a stereo float WAV in Music/AI Jam. **Original input** only controls monitoring. Locking it keeps your instrument in the recording. **Stop recording** ends the take and leaves the session running. **Show file** reveals the saved WAV.
+While waiting or playing, **Record mix** records the original instrument and the level-adjusted accompaniment to a stereo float WAV in Music/AI Jam. **Original input** only controls monitoring. Locking it keeps your instrument in the recording. **Stop recording** ends the take and leaves the session running. The device name returns about three seconds after saving. **Show file** still reveals the last saved WAV.
 
 ## Playing with AI Jam
 
@@ -79,7 +81,7 @@ Starting in v0.2.0, **Stable 40%** means generating 40 ms of accompaniment takes
 | **High load** | The mean is at least 30 ms, P95 reaches 40 ms, or input is queuing. Reduce competing GPU work and watch Gaps and Late. |
 | **Overloaded** | The mean reaches 40 ms or the queue is large or growing. If this persists, try Q8 instead of F16 and reduce other GPU work. A larger host buffer cannot compensate for sustained generation times above 40 ms. |
 
-**Live** stays green during playback. Click **Diagnostics** or the load reading in the lower right to view details in the footer. **Copy report** includes the app version, host executable and version, buffer size, GPU, VRAM, driver, model type inferred from its filename, timing adjustments and the count of steps over 40 ms. Unavailable fields show unavailable or unknown. Review error messages for private information before sharing.
+**Live** stays green during playback. The load indicator reflects current processing conditions. Nonzero **Gaps**, **Late** and **Clips** counts appear in amber in the session diagnostics. Click **Diagnostics** or the load reading in the lower right to view details in the footer. **Copy report** includes the app version, host executable and version, buffer size, GPU, VRAM, driver, model type inferred from its filename, timing adjustments and the count of steps over 40 ms. Unavailable fields show unavailable or unknown. Review error messages for private information before sharing.
 
 ## Troubleshooting
 

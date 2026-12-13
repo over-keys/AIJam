@@ -56,12 +56,14 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         const bool stats=state.diagnosticsOpen;
         const bool hasNotice=notice.getText().isNotEmpty();
         context.setVisible(!stats&&!hasNotice);
-        // While diagnostics occupies the footer, keep warnings in the free header space.
-        notice.setVisible(hasNotice&&(!stats||!state.modelOpen));
+        // Use the header if free. Otherwise temporarily replace just the readings.
+        const bool readingsVisible=stats&&!(state.modelOpen&&hasNotice);
+        if(readings.front().isVisible()!=readingsVisible)repaint(foot);
+        notice.setVisible(hasNotice);
         current.setVisible(state.view==View::parameters&&!state.modelOpen&&!(stats&&hasNotice));
         health.setVisible(!stats);
         closeStats.setVisible(stats);copy.setVisible(stats);
-        for(auto& v:readings)v.setVisible(stats);
+        for(auto& v:readings)v.setVisible(readingsVisible);
     }
     void load() {
         restoring=true;
@@ -143,7 +145,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             dials[i].setVisible(knobs);
             dials[i].setEnabled(i==7?!busy:(!busy||armed));
         }
-        dials[7].setTooltip(busy?"Stop to adjust Trim":"Timing trim (ms) | Double-click to reset");
+        dials[7].updateHint();
         for(auto& b:parts){b.setVisible(!expanded);b.setEnabled(!busy||armed);}
         automatic.setEnabled(!busy||armed);
         for(auto* c:std::initializer_list<juce::Component*>{&automatic,&wet,&dry,&lock,&wetValue,&dryValue})c->setVisible(!expanded);
@@ -190,13 +192,16 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     void updateReadings() {
         const auto& e=p.getEngine();
         const auto ms=[&](float v){return e.processed.load()?juce::String(v,1)+" ms":juce::String("--");};
+        const auto gaps=e.gapEvents.load(), late=e.late.load(), clips=e.clipped.load();
         const juce::String data[]={ms(e.meanMs.load()),ms(e.p95Ms.load()),ms(e.peakMs.load()),
-            juce::String((juce::int64)e.gapEvents.load()),juce::String((juce::int64)e.late.load()),
+            juce::String((juce::int64)gaps),juce::String((juce::int64)late),
             juce::String((int)e.inputBacklog.load())+" / "+juce::String((int)e.maxBacklog.load()),
-            juce::String((juce::int64)e.clipped.load())};
+            juce::String((juce::int64)clips)};
         for(size_t i=0;i<readings.size();++i)readings[i].setText(data[i],juce::dontSendNotification);
         tint(readings[0],health.tone);
-        tint(readings.back(),e.clipped.load()?performance::amber:performance::ink);
+        tint(readings[3],gaps?performance::amber:performance::ink);
+        tint(readings[4],late?performance::amber:performance::ink);
+        tint(readings[6],clips?performance::amber:performance::ink);
     }
     juce::String diagnostic() const {
         const auto& e=p.getEngine();
@@ -209,11 +214,11 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             clips+juce::String((juce::int64)e.clipped.load())+
             "  |  Model loads: "+juce::String((int)e.modelLoads.load());
     }
-    void copyDiagnostics()const {
+    void copyDiagnostics() {
         const auto settings=p.getSettings();
         auto& engine=p.getEngine();
         const auto file=settings.path.fromLastOccurrenceOf("\\",false,false).fromLastOccurrenceOf("/",false,false);
-        const auto report=jam::reportHeader()+"\n"+juce::String(engine.getStatus())+"\n"+context.getText()+" | "+health.getButtonText()+
+        const auto report=jam::reportHeader()+"\n"+status.getTooltip()+"\n"+context.getText()+" | "+health.getButtonText()+
             "\n"+p.timingReport()+
             "\nSelected model (filename hint): "+jam::modelFormat(file)+" | Parts: "+juce::String(jam::roleToken(settings.parts).data())+
             "\nTiming trim: "+juce::String(settings.trim,1)+" ms"+
@@ -242,7 +247,9 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         if(copiedUntil>0&&now>=copiedUntil){
             copiedUntil=0;copy.setButtonText("Copy report");
         }
-        const bool ready=e.ready.load(), live=armed&&e.playing.load();
+        const bool ready=e.ready.load(), stalled=p.callbackStalled();
+        const bool paused=armed&&ready&&stalled;
+        const bool live=armed&&!paused&&e.playing.load();
         auto msg=juce::String(e.getStatus());
         const bool failure=!busy&&(msg.startsWith("Error:")||msg.startsWith("Input queue"));
         const bool interrupted=!busy&&p.interrupted();
@@ -251,8 +258,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         loadMeter=jam::LoadMeter::evaluate(e.processed.load(),e.meanMs.load(),e.p95Ms.load(),pending,previousBacklog);
         previousBacklog=armed?pending:0;
         const bool overload=live&&loadMeter.level==jam::LoadMeter::overloaded;
-        const bool glitches=armed&&(e.clipped.load()||e.gapEvents.load()||e.late.load());
-        const auto labelText=armed?(live?"Live":ready?"Waiting":"Loading"):
+        const auto labelText=paused?"Paused":armed?(live?"Live":ready?"Waiting":"Loading"):
             busy?(msg.startsWith("Releasing")?"Unloading":"Stopping"):unsupported?(p.hasDeviceSettings()?"Audio":"Host rate"):
             failure?"Error":interrupted?"Paused":!usableModel?"Setup":"Ready";
         const bool pendingAction=(!armed&&(unsupported||interrupted||!usableModel))||(busy&&!live);
@@ -263,12 +269,12 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             repaint(screen.withWidth(32));
         }
         status.setText(labelText,juce::dontSendNotification);
-        status.setTooltip(msg);
+        status.setTooltip(paused?"Host audio processing paused":msg);
         start.stopping=armed;
         start.setButtonText(armed?(ready?"Stop":"Cancel"):busy?"Wait":unsupported&&p.hasDeviceSettings()?"Audio...":!usableModel?"Model...":"Start");
         start.setEnabled(armed||(!busy&&(!unsupported||!usableModel||p.hasDeviceSettings())));
         if(now>=noticeUntil){
-            auto problem=failure?msg:p.warning();
+            auto problem=paused?juce::String("Host audio processing paused."):failure?msg:p.warning();
             if(problem.isEmpty()&&unsupported)problem=p.hasDeviceSettings()?"Select 44.1 or 48 kHz, input and stereo output.":"Set host to 44.1 or 48 kHz.";
             if(problem!=notice.getText()){
                 notice.setText(problem,juce::dontSendNotification);notice.setTooltip(problem);
@@ -285,14 +291,13 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         if(samples>0)info.add(juce::String(samples)+" samples");
         context.setText(info.joinIntoString("    |    "),juce::dontSendNotification);
         const bool measured=live&&loadMeter.level!=jam::LoadMeter::idle;
-        health.colour(overload?coral:glitches?amber:measured?(loadMeter.level==jam::LoadMeter::high?amber:mint):muted);
+        health.colour(overload?coral:measured?(loadMeter.level==jam::LoadMeter::high?amber:mint):muted);
         health.setButtonText(!measured?"Diagnostics":juce::String(loadMeter.label())+"   "+juce::String(loadMeter.percent)+"%");
-        health.setTooltip(glitches?"Check diagnostics for gaps, late samples or clipping":
-                          "Diagnostics | Average processing time as a percentage of 40 ms");
+        health.setTooltip("Diagnostics | Average processing time as a percentage of 40 ms");
         if(state.diagnosticsOpen)updateReadings();
         const bool showMeters=e.metersEnabled.load();
         meters.setToggleState(showMeters,juce::dontSendNotification);
-        if(showMeters)meters.setLevels(armed&&ready?e.inputPeak.load():0.f,live?e.aiPeak.load():0.f);
+        if(showMeters)meters.setLevels(!unsupported&&!stalled?e.inputPeak.load():0.f,live?e.aiPeak.load():0.f);
     }
 public:
     static constexpr int defaultWidth=748,defaultHeight=649;
@@ -313,18 +318,24 @@ public:
                 &wetValue,&dryValue,&meters,&wet,&dry,&notice})addAndMakeVisible(c);
         meters.setToggleState(p.getEngine().metersEnabled.load(),juce::dontSendNotification);
         meters.onClick=[this]{
-            p.getEngine().metersEnabled=meters.getToggleState();
+            auto& e=p.getEngine();
+            e.metersEnabled=meters.getToggleState();
+            if(!meters.getToggleState()){e.inputPeak=0.f;e.aiPeak=0.f;meters.setLevels(0.f,0.f);}
             p.settingsChanged();
         };
         styleTab.setComponentID("Style tab");
         context.setComponentID("Engine");
         context.setInterceptsMouseClicks(false,false);
+        notice.setComponentID("Notice");
         label(context,15,muted);label(current,16,muted);
         status.setComponentID("Status");
         label(status,26,mint);status.setFont(juce::FontOptions(26.f,juce::Font::bold));
         label(wetValue,19,amber,juce::Justification::centredRight);
         label(dryValue,19,mint,juce::Justification::centredRight);label(notice,14,amber);
         for(auto& v:readings){label(v,13,ink,juce::Justification::centred);addChildComponent(v);}
+        readings[3].setComponentID("Gaps");
+        readings[4].setComponentID("Late");
+        readings[6].setComponentID("Clips");
         for(size_t i=0;i<8;++i){
             auto& d=dials[i];d.setup(i);addChildComponent(d);
             d.onValueChange=[this]{store();};
@@ -342,10 +353,15 @@ public:
         prompt.setMultiLine(true,true);prompt.setReturnKeyStartsNewLine(true);
         prompt.setFont(juce::FontOptions(15.5f));prompt.setIndents(10,7);
         prompt.setBorder(juce::BorderSize<int>(2,2,2,37));
+        prompt.onEscapeKey=[this]{
+            if(expanded){expanded=false;refresh();}
+            else keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        };
         prompt.onTextChange=[this]{styles.syncPrompt();store();};
         path.setComponentID("Model path");
         path.setFont(juce::FontOptions(15.f));path.setIndents(9,8);
         path.setTitle("GGUF model");path.setTextToShowWhenEmpty("Choose a GGUF file",muted);
+        path.onEscapeKey=[this]{state.modelOpen=false;refresh();};
         path.onTextChange=[this]{path.setTooltip(path.getText());store();usableModel=p.validModel(p.getSettings());timerCallback();};
         styles.setComponentID("Presets");
         styles.onChange=[this]{store();};
@@ -409,10 +425,11 @@ public:
         foot=area.removeFromBottom(40+juce::jmax(0,extra/24));
         auto normal=foot;
         health.setBounds(normal.removeFromRight(172).reduced(0,3));
-        context.setBounds(normal);notice.setBounds(state.diagnosticsOpen?current.getBounds():normal);
+        context.setBounds(normal);
         auto details=foot;
         closeStats.setBounds(details.removeFromRight(32).reduced(0,3));
         copy.setBounds(details.removeFromRight(compact?89:105).reduced(0,3));
+        notice.setBounds(!state.diagnosticsOpen?normal:state.modelOpen?details:current.getBounds());
         for(size_t i=0;i<readings.size();++i){
             auto col=details.removeFromLeft(details.getWidth()/int(readings.size()-i));
             readings[i].setBounds(col.withTrimmedTop(17).withTrimmedBottom(3));
@@ -483,7 +500,7 @@ public:
         g.setColour(well);g.fillRect(0,foot.getY(),getWidth(),foot.getHeight());
         g.setColour(line);g.fillRect(0,foot.getY(),getWidth(),1);
         g.fillRect(x,styleTab.getBottom()-1,strip.getWidth(),1);
-        if(state.diagnosticsOpen){
+        if(readings.front().isVisible()){
             const char* names[]={"Average","P95","Peak","Gaps","Late","Queue / max","Clips"};
             for(size_t i=0;i<readings.size();++i)
                 text(g,readings[i].getBounds().withY(foot.getY()+2).withHeight(16),names[i],12,muted,juce::Justification::centred);

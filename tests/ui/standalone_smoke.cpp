@@ -93,7 +93,20 @@ void run(){
     control<juce::TextEditor>(*app,"Model path").setText(model.getFullPathName());
     pump(80);click("Close model");
     require(status()=="Ready","ready");
+    auto& idleEngine=static_cast<performance::Host&>(*app).getEngine();
+    require(type->device->play(3,.32f)==0.f&&idleEngine.inputPeak==.32f,"silent input preview");
+    control<PerformanceEditor>(*app,"Performance").refreshStatus();
     snapshot(*app,"standalone-ready");
+    auto& meters=button("Level meters");
+    auto toggleMeters=[&]{
+        meters.setToggleState(!meters.getToggleState(),juce::dontSendNotification);
+        meters.onClick();
+        control<PerformanceEditor>(*app,"Performance").refreshStatus();
+    };
+    toggleMeters();
+    require(type->device->play(2,.47f)==0.f&&idleEngine.inputPeak==0.f,"silent with preview off");
+    toggleMeters();
+    require(type->device->play(2,.27f)==0.f&&idleEngine.inputPeak==.27f,"preview restored");
     auto bounds=dial("wet").getBounds();
     click("Parameters");dial("Trim").setValue(12,juce::sendNotificationSync);click("Style tab");
     click("Start");pump(280);
@@ -124,7 +137,8 @@ void run(){
     require(button("Start").isEnabled()&&button("Record mix").isEnabled(),"transport available");
     click("Close diagnostics");require(dial("Style").isShowing(),"parameters visible");
     click("Record mix");pump(300);
-    require(button("Show file").isEnabled(),"record saved");
+    auto& recording=control<juce::Label>(*app,"Recording status");
+    require(button("Show file").isEnabled()&&recording.getText().startsWith("Saved"),"record saved");
     auto wav=music.getChildFile("AI Jam").findChildFiles(juce::File::findFiles,false,"*.wav");
     require(wav.size()==1&&wav[0].getSize()==56+94*256*8,"WAV length");
     auto in=wav[0].createInputStream();
@@ -141,6 +155,9 @@ void run(){
             type->device->middle>.04f&&type->device->middle<.07f,"manual stop fade");
     pump(320);click("Original input lock");
     require(button("Audio").isEnabled()&&control<StylePicker>(*app,"Presets").isVisible(),"stop");
+    pump(3000);
+    require(!recording.isVisible()&&control<juce::Label>(*app,"Device name").isShowing()&&
+            button("Show file").isEnabled(),"restore device name after saving");
     app.reset();
     open();
     require(app->inputLocked&&app->getSettings().trim==12&&app->getSettings().parts==3,"settings");

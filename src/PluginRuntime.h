@@ -32,13 +32,19 @@ class PluginRuntime {
     bool wasLive=false;
     using Clock=std::chrono::steady_clock;
     std::atomic<unsigned> runId{0};
-    unsigned lastRun=0; // callback-owned continuity state
-    Clock::time_point lastCallback{};
-    int lastBlock=0;
-    bool observedCallback=false;
+    std::atomic<unsigned> lastRun{0}; // written only by the callback
+    // Share the audio thread's existing pause deadline with the UI. The UI
+    // only observes it, leaving all stream and ramp changes on their owners.
+    static_assert(std::atomic<Clock::rep>::is_always_lock_free);
+    std::atomic<Clock::rep> callbackDeadline{0};
 public:
     Engine engine;
-    std::atomic<bool> hostInterrupted{false};
+    std::atomic<bool> hostInterrupted{false}, previewEnabled{false};
+    bool callbackStalled(Clock::time_point now=Clock::now())const noexcept {
+        const auto end=callbackDeadline.load(std::memory_order_relaxed);
+        return end!=0 && now.time_since_epoch().count()>end;
+    }
+    bool awaitingFirstBlock() const noexcept {return lastRun.load(std::memory_order_relaxed)!=runId.load();}
     int sampleRate() const noexcept {return hz.load();}
     bool armed() const noexcept {return gate.load()&&!engine.finished.load();}
     void stop() noexcept {++epoch;gate=false;engine.stop();}
@@ -78,17 +84,23 @@ public:
         const bool changed=reset!=lastReset || !supportedRate(sampleHz);
         // Check pauses even during a manual Stop or a partly drained tail.
         // A new session can legitimately start while the host was suspended.
-        const bool paused=!changed && observedCallback &&
-            now-lastCallback>std::chrono::milliseconds(500)+
-                std::chrono::duration<double>(static_cast<double>(lastBlock)/sampleHz);
-        if(paused && live && currentRun==lastRun){
+        const bool paused=!changed && callbackStalled(now);
+        if(paused && live && currentRun==lastRun.load(std::memory_order_relaxed)){
             hostInterrupted=true;
             stop();
             active=false;
         }
         lastReset=reset;
-        observedCallback=supportedRate(sampleHz);
-        lastCallback=now; lastBlock=n; lastRun=currentRun;
+        const auto deadline=supportedRate(sampleHz)
+            ? (now.time_since_epoch()+std::chrono::milliseconds(500)+
+               std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(n)/sampleHz))).count()
+            : 0;
+        callbackDeadline.store(deadline,std::memory_order_relaxed);
+        lastRun.store(currentRun,std::memory_order_relaxed);
+        if(!active && !bypass && previewEnabled.load(std::memory_order_relaxed)){
+            const float* ins[]={l,r};
+            engine.previewInput(ins,inputs,n,sampleHz);
+        }
         if(changed || paused || bypass){
             tailLeft=0;
             tailL=tailR=0;

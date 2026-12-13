@@ -304,6 +304,17 @@ public:
     }
     void stop() noexcept { if(!stopRequested.exchange(true))workAvailable.signal(); }
     std::string getStatus(){ std::lock_guard<std::mutex> lock(statusMutex); return message; }
+    // Before Start, sample only the input. Never feed the gate, monitor or recorder.
+    void previewInput(const float* const* ins,int channels,int n,int hz) noexcept {
+        if(!metersEnabled.load(std::memory_order_relaxed)||!supportedRate(hz))return;
+        float peak=0.f;
+        for(int c=0;c<channels;++c)if(const auto* samples=ins[c]){
+            for(int i=0;i<n;++i)if(std::isfinite(samples[i]))
+                peak=std::max(peak,std::abs(samples[i]));
+        }
+        const float decay=std::exp(-static_cast<float>(n)/(hz*.25f));
+        inputPeak.store(std::max(peak,inputPeak.load(std::memory_order_relaxed)*decay),std::memory_order_relaxed);
+    }
     // Called by the device thread only; no locks, heap allocation or GPU calls.
     void process(const float* const* ins,int ni,float* const* outs,int no,int n) noexcept {
         processWithMix(ins,ni,outs,no,n,[](float,float,float,float) noexcept {});

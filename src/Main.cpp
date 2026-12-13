@@ -13,6 +13,30 @@ class MainComponent final : public juce::Component, public performance::Host,
     juce::Label deviceName;
     std::unique_ptr<PerformanceEditor> panel;
     jam::Engine engine;
+    // A separate input-only callback keeps the session callback detached
+    // until the model is ready. JUCE serialises callback removal with I/O.
+    struct Preview final : juce::AudioIODeviceCallback {
+        jam::Engine& engine;
+        int hz=0;
+        explicit Preview(jam::Engine& e):engine(e){}
+        void audioDeviceAboutToStart(juce::AudioIODevice* d) override {
+            hz=juce::roundToInt(d->getCurrentSampleRate());
+            engine.inputPeak=0.f;
+        }
+        void audioDeviceStopped() override {engine.inputPeak=0.f;}
+        void audioDeviceIOCallbackWithContext(const float* const* in,int ni,float* const* out,int no,
+                                              int n,const juce::AudioIODeviceCallbackContext&) override {
+            engine.previewInput(in,ni,n,hz);
+            for(int c=0;c<no;++c)if(out[c])juce::FloatVectorOperations::clear(out[c],n);
+        }
+    } preview{engine};
+    bool previewAttached=false;
+    void setPreview(bool enabled) {
+        if(previewAttached==enabled)return;
+        if(enabled)devices.addAudioCallback(&preview);
+        else devices.removeAudioCallback(&preview);
+        previewAttached=enabled;
+    }
     jam::MixRecorder recorder;
     juce::TextButton recordMix{"Record mix"}, showRecording{"Show file"};
     juce::Label recordingStatus;
@@ -21,7 +45,8 @@ class MainComponent final : public juce::Component, public performance::Host,
     int recordingRate=jam::rate;
     bool dirty=false,active=false,attached=false,configuring=false;
     using UiClock=std::chrono::steady_clock;
-    UiClock::time_point saveAt{},audioPollAt{};
+    UiClock::time_point saveAt{},audioPollAt{},savedUntil{};
+    jam::MixRecorder::State previousRecordingState{};
     juce::String savedAudioXml,settingsWarning,sessionWarning;
     juce::File settingsFile=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
         .getChildFile("AI Jam").getChildFile("settings.xml");
@@ -145,6 +170,7 @@ class MainComponent final : public juce::Component, public performance::Host,
     }
     void openDeviceSettings() override {
         if(!engine.finished.load()||active||attached)return;
+        setPreview(false);
         configuring=true;
         panel->setVisible(false);
         selectorView.setVisible(true);done.setVisible(true);
@@ -172,6 +198,9 @@ class MainComponent final : public juce::Component, public performance::Host,
     void updateRecordingUI(bool live) {
         using S=jam::MixRecorder::State;
         const auto r=recorder.state();
+        if(r==S::saved && previousRecordingState!=S::saved)
+            savedUntil=UiClock::now()+std::chrono::seconds(3);
+        previousRecordingState=r;
         const bool recording=r==S::recording, finishing=r==S::finishing;
         recordMix.setButtonText(recording?"Stop recording":finishing?"Saving...":"Record mix");
         recordMix.setEnabled(recording||(live&&!finishing));
@@ -180,7 +209,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         if(recordingError.isNotEmpty())text=recordingError;
         else if(recording)text="Recording  "+elapsedRecording(recorder.frames(),recordingRate);
         else if(finishing)text="Finalizing WAV...";
-        else if(r==S::saved)text="Saved  "+elapsedRecording(recorder.frames(),recordingRate);
+        else if(r==S::saved&&UiClock::now()<savedUntil)text="Saved  "+elapsedRecording(recorder.frames(),recordingRate);
         else if(r==S::overflow)text="Disk too slow - partial WAV saved";
         else if(r==S::sizeLimit)text="WAV size limit - recording saved";
         else if(r==S::ioError)text="Recording error - check file";
@@ -256,6 +285,7 @@ class MainComponent final : public juce::Component, public performance::Host,
             }else if(engine.finished.load()){
                 active=false;detach();
             }else if(!attached&&engine.ready.load()){
+                setPreview(false);
                 lastOutput={};
                 fadeLeft=fadeLength=std::max(1,deviceRate/200);
                 fadeRequested=false;fadeDone=false;
@@ -264,6 +294,7 @@ class MainComponent final : public juce::Component, public performance::Host,
             }
         }
         if(draining()&&(deviceChanged.load()||fadeDone.load()||UiClock::now()>=detachDeadline))detach();
+        setPreview(!attached&&!configuring&&engine.metersEnabled.load()&&rateHz()!=0);
         const bool idle=!active&&!attached&&engine.finished.load();
         audio.setEnabled(idle);
         updateRecordingUI(armed()&&attached&&engine.ready.load());
@@ -310,6 +341,7 @@ public:
         for(auto* b:{&audio,&done,&recordMix,&showRecording})b->setComponentID(b->getButtonText());
         for(auto* c:std::initializer_list<juce::Component*>{&deviceName,&audio,&recordMix,&showRecording,&recordingStatus})
             addAndMakeVisible(c);
+        deviceName.setComponentID("Device name");
         deviceName.setColour(juce::Label::textColourId,performance::muted);
         deviceName.setMinimumHorizontalScale(1.f);
         recordingStatus.setComponentID("Recording status");
@@ -327,6 +359,7 @@ public:
     }
     ~MainComponent() override {
         panel.reset();
+        setPreview(false);
         detach();engine.stop();
         if(dirty||audioState()!=savedAudioXml)saveSettings();
         engine.shutdown();devices.closeAudioDevice();setLookAndFeel(nullptr);

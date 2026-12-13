@@ -53,13 +53,23 @@ void run(){
     require(prompt.isVisible()&&!prompt.isReadOnly(),"editable prompt");
     auto status=[&]{return control<juce::Label>(*editor,"Status").getText();};
     require(status()=="Ready","ready display");
+    require(process(.25f)==0.f && p->runtime.engine.inputPeak==.25f && !p->runtime.armed(),"silent input preview");
+    auto& meters=control<juce::Button>(*editor,"Level meters");
+    auto toggleMeters=[&]{meters.setToggleState(!meters.getToggleState(),juce::dontSendNotification);meters.onClick();};
+    control<PerformanceEditor>(*editor,"Performance").refreshStatus();
     snapshot(*editor,"ready");
+    toggleMeters();process(.7f);require(p->runtime.engine.inputPeak==0.f,"idle meter off");
+    toggleMeters();process(.1f);require(p->runtime.engine.inputPeak==.1f,"idle meter on");
     auto& presets=control<StylePicker>(*editor,"Presets");
     auto& save=control<juce::Button>(presets,"Save");
     auto& remove=control<juce::Button>(presets,"Delete");
     auto& name=control<juce::TextEditor>(presets,"Preset name");
     require(!remove.isEnabled(),"built-in protected");
-    click("Expand");require(!dial("wet").isVisible(),"expanded prompt");click("Expand");
+    click("Expand");require(!dial("wet").isVisible(),"expanded prompt");
+    const juce::KeyPress esc(juce::KeyPress::escapeKey);
+    auto original=prompt.getText();
+    prompt.keyPressed(esc);pump(35);
+    require(dial("wet").isVisible()&&prompt.getText()==original,"Escape collapses without discarding");
     prompt.setText("Quiet piano");pump(20);
     require(presets.currentName()=="Custom"&&p->getSettings().prompt=="Quiet piano","custom prompt");
     save.onClick();require(name.isVisible()&&remove.getButtonText()=="Cancel","naming");
@@ -102,8 +112,18 @@ void run(){
     require(prompt.isVisible()&&presets.isVisible(),"model leaves style visible");
     click("Diagnostics");
     require(prompt.isVisible()&&control<juce::TextEditor>(*editor,"Model path").isVisible(),"independent panels");
-    click("Close diagnostics");click("Close model");
+    prompt.setText("");pump(35);click("Start");
+    auto& notice=control<juce::Label>(*editor,"Notice");
+    require(notice.isShowing()&&notice.getText().contains("Enter a prompt")&&
+            !notice.getBounds().intersects(control<juce::Button>(*editor,"Copy report").getBounds()),"visible warning with both panels");
+    snapshot(*editor,"notice");
+    auto& path=control<juce::TextEditor>(*editor,"Model path");
+    path.keyPressed(esc);pump(35);
+    require(!path.isVisible()&&notice.isShowing(),"Escape closes model");
+    click("Close diagnostics");
+    prompt.setText(original);pump(35);
     click("Parameters");
+    require(dial("Style").getTooltip().contains("prompt")&&dial("Trim").getTooltip().contains("earlier"),"parameter hints");
     dial("Trim").setValue(12,juce::sendNotificationSync);
     require(p->getSettings().trim==12,"trim edit");
     snapshot(*editor,"parameters");click("Style tab");
@@ -130,7 +150,13 @@ void run(){
         require(control<juce::Label>(*editor,"Status").findColour(juce::Label::textColourId)==performance::mint,"green live");
         require(health.tone==(ms<40?performance::amber:performance::coral),"footer load colour");
     }
-    engine.meanMs=oldMean;ui.refreshStatus();
+    engine.meanMs=oldMean;engine.gapEvents=1;engine.late=2;engine.clipped=3;ui.refreshStatus();
+    require(health.tone==performance::mint&&health.getButtonText().startsWith("Stable"),"past errors do not change load");
+    click("Diagnostics");
+    for(auto* field:{"Gaps","Late","Clips"})
+        require(control<juce::Label>(*editor,field).findColour(juce::Label::textColourId)==performance::amber,"diagnostic highlight");
+    snapshot(*editor,"history");click("Close diagnostics");
+    engine.gapEvents=0;engine.late=0;engine.clipped=0;
     click("Model");
     require(transport.isEnabled()&&control<juce::TextEditor>(*editor,"Model path").isReadOnly(),"live model view");
     click("Close model");
@@ -198,7 +224,11 @@ void run(){
     click("Start");pump(200);
     play(65,.25f);
     require(status()=="Live","44100 restart");
-    click("Start");pump(320);
+    pump(710);
+    require(status()=="Paused"&&p->runtime.armed(),"pause visible before next callback");
+    snapshot(*editor,"paused");
+    process(.25f);pump(320);
+    require(status()=="Paused"&&!p->runtime.armed()&&p->runtime.hostInterrupted,"resume requires restart");
     editor.reset();p->releaseResources();
 }
 }

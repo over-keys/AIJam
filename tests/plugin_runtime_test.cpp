@@ -34,6 +34,8 @@ int main(){
         assert(p.engine.gapEvents==0&&p.engine.late==0);
         // In-place output must not overwrite the captured human audio.
         assert(std::abs(mockInputL.load()-.1f)<.001f&&std::abs(mockInputR.load()-.2f)<.001f);
+        assert(!p.callbackStalled(now+std::chrono::milliseconds(490)));
+        assert(p.callbackStalled(now+std::chrono::milliseconds(510)));
         // A pause without release/reset must cancel rather than emit stale AI.
         l.fill(.4f);r.fill(.6f);p.process(l.data(),r.data(),64,2,0.f,false,now+std::chrono::seconds(1));silent(64);
         stopped();assert(p.hostInterrupted);

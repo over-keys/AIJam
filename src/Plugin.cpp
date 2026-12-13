@@ -46,6 +46,7 @@ public:
     void unload() override {runtime.unload();}
     int rateHz() const override {return runtime.sampleRate();}
     int blockSize() const override {const auto n=lastHostBlock.load();return n?n:getBlockSize();}
+    bool callbackStalled() const override {return runtime.callbackStalled()&&!runtime.awaitingFirstBlock();}
     bool interrupted() const override {return runtime.hostInterrupted.load();}
     juce::String warning() const override {return interrupted()?"Host paused. Restart the session.":"";}
     void settingsChanged() override {
@@ -110,15 +111,18 @@ public:
     }
 };
 class Editor final : public juce::AudioProcessorEditor {
+    Processor& owner;
     PerformanceEditor panel;
     juce::AudioProcessorValueTreeState::SliderAttachment wetAttach,dryAttach;
 public:
-    explicit Editor(Processor& proc):AudioProcessorEditor(proc),panel(proc),
+    explicit Editor(Processor& proc):AudioProcessorEditor(proc),owner(proc),panel(proc),
         wetAttach(proc.params,"wet",panel.wetSlider()),dryAttach(proc.params,"dry",panel.drySlider()) {
+        proc.runtime.previewEnabled=true;
         addAndMakeVisible(panel);
         panel.syncMix();
         setSize(PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight);setResizable(true,false);setResizeLimits(620,576,1000,800);
     }
+    ~Editor() override {owner.runtime.previewEnabled=false;}
     void resized() override {panel.setBounds(getLocalBounds());}
 };
 juce::AudioProcessorEditor* Processor::createEditor(){return new Editor(*this);}

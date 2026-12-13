@@ -32,6 +32,7 @@ public:
     virtual juce::String timingReport() const=0;
     virtual juce::String warning() const {return {};}
     virtual bool draining() const {return false;}
+    virtual bool callbackStalled() const {return false;}
     virtual bool interrupted() const {return false;}
     virtual bool hasDeviceSettings() const {return false;}
     virtual void openDeviceSettings() {}
