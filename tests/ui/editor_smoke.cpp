@@ -87,6 +87,9 @@ void run(){
     auto& meters=control<juce::Button>(*editor,"Level meters");
     auto toggleMeters=[&]{meters.setToggleState(!meters.getToggleState(),juce::dontSendNotification);meters.onClick();};
     control<PerformanceEditor>(*editor,"Performance").refreshStatus();
+    auto level=[&](const char* id){return control<juce::Label>(*editor,id).getText();};
+    require(!dial("dry").isEnabled()&&level("Input level")=="0.00"&&
+            dial("wet").isEnabled()&&level("AI level")=="0.80","default displayed levels");
     snapshot(*editor,"ready");
     toggleMeters();process(.7f);require(p->runtime.engine.inputPeak==0.f,"idle meter off");
     toggleMeters();process(.1f);require(p->runtime.engine.inputPeak==.1f,"idle meter on");
@@ -110,13 +113,16 @@ void run(){
     list.setSelectedId(2,juce::sendNotificationSync);
     require(presets.currentName()=="Jazz / Swing"&&!remove.isEnabled(),"restore built-in");
     click("Mute original input");
-    require(inputMute->getValue()==0.f&&!engine.inputMuted&&std::abs(dial("dry").getValue()-.8)<.001,"unmute");
+    require(inputMute->getValue()==0.f&&!engine.inputMuted&&dial("dry").isEnabled()&&level("Input level")=="0.80","unmute");
     dial("dry").setValue(.66,juce::sendNotificationSync);
     require(std::abs(dry->getValue()-.66)<.001,"dry attachment");
     click("Mute original input");
-    require(dial("dry").isEnabled()&&engine.inputMuted&&std::abs(dry->getValue()-.66f)<.001f,"mute retains level");
-    dial("dry").setValue(.5,juce::sendNotificationSync);
-    require(process(.25f)==0.f&&engine.inputMuted,"muted fader edit");
+    require(!dial("dry").isEnabled()&&engine.inputMuted&&std::abs(dry->getValue()-.66f)<.001f,"mute retains level");
+    dry->setValueNotifyingHost(.5f);
+    require(process(.25f)==0.f&&level("Input level")=="0.00"&&
+            control<juce::Button>(*editor,"Mute original input").getTooltip().contains("0.50"),"muted automation");
+    click("Mute original input");require(level("Input level")=="0.50","restore automated level");
+    click("Mute original input");
     const auto wetBounds=dial("wet").getBounds();
     auto& transport=control<juce::Button>(*editor,"Start");
     const auto startBounds=transport.getBounds();
@@ -173,6 +179,8 @@ void run(){
     require(status()=="Live"&&transport.getBounds()==startBounds&&dial("wet").getBounds()==wetBounds,"live display");
     snapshot(*editor,"live");
     click("Mute AI accompaniment");play(4,.24f);
+    require(!dial("wet").isEnabled()&&!dial("dry").isEnabled()&&
+            level("AI level")=="0.00"&&level("Input level")=="0.00","both faders pinned at zero");
     require(engine.playing&&aiMute->getValue()==1.f&&engine.aiMuted&&audio.getSample(0,255)==0.f,"mute both without stopping");
     click("Mute original input");play(4,.24f);
     require(std::abs(audio.getSample(0,255)-.12f)<.001f,"input only");
@@ -251,6 +259,7 @@ void run(){
     aiMute->setValueNotifyingHost(1.f);play(4,.18f);
     require(audio.getSample(0,255)==0.f,"host mutes AI with editor closed");
     open();require(dial("Style").isVisible()&&!dial("Trim").isEnabled(),"reopen live");
+    require(level("AI level")=="0.00"&&level("Input level")=="0.00","reopen muted levels");
     require(std::abs(dial("wet").getValue()-.43)<.001&&std::abs(dial("dry").getValue()-.72)<.001,"automation while editor closed");
     click("Mute original input");
     require(std::abs(process(.25f)-.18f)<.001f,"current automated gain after unmute");

@@ -91,12 +91,17 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             p.settingsChanged();
         }
     }
+    static void showLevel(Action& button,const performance::Fader& fader,juce::Label& value) {
+        value.setText(juce::String(fader.displayedLevel(),2),juce::dontSendNotification);
+        if(!fader.isEnabled())
+            button.setTooltip("Unmute "+fader.getTitle()+" at "+juce::String(fader.getValue(),2));
+    }
     void updateMix() {
         auto sync=[](Action& button,performance::Fader& fader,juce::Label& value,bool muted){
             button.setToggleState(muted,juce::dontSendNotification);
-            button.setTooltip(juce::String(muted?"Unmute ":"Mute ")+(fader.input?"original input":"AI accompaniment"));
-            fader.setMuted(muted);
-            value.setText(juce::String(fader.getValue(),2),juce::dontSendNotification);
+            fader.setEnabled(!muted);
+            if(!muted)button.setTooltip("Mute "+fader.getTitle());
+            showLevel(button,fader,value);
             tint(value,muted?performance::muted:button.tone);
         };
         auto& e=p.getEngine();
@@ -341,6 +346,7 @@ public:
         label(context,15,muted);label(current,16,muted);
         status.setComponentID("Status");
         label(status,26,mint);status.setFont(juce::FontOptions(26.f,juce::Font::bold));
+        wetValue.setComponentID("AI level");dryValue.setComponentID("Input level");
         label(wetValue,19,amber,juce::Justification::centredRight);
         label(dryValue,19,mint,juce::Justification::centredRight);label(notice,14,amber);
         for(auto& v:readings){label(v,13,ink,juce::Justification::centred);addChildComponent(v);}
@@ -391,11 +397,11 @@ public:
         wet.setTitle("AI accompaniment");dry.setTitle("Original input");
         wet.setComponentID("wet");dry.setComponentID("dry");dry.input=true;
         wet.onValueChange=[this]{
-            wetValue.setText(juce::String(wet.getValue(),2),juce::dontSendNotification);
+            showLevel(aiMute,wet,wetValue);
             p.mixChanged(static_cast<float>(wet.getValue()),static_cast<float>(dry.getValue()));
         };
         dry.onValueChange=[this]{
-            dryValue.setText(juce::String(dry.getValue(),2),juce::dontSendNotification);
+            showLevel(inputMute,dry,dryValue);
             p.mixChanged(static_cast<float>(wet.getValue()),static_cast<float>(dry.getValue()));
         };
         aiMute.colour(amber);inputMute.colour(mint);

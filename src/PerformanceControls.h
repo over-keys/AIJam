@@ -222,18 +222,16 @@ public:
         setScrollWheelEnabled(false);setWantsKeyboardFocus(true);
     }
     bool input=false;
-    bool silenced=false;
-    void setMuted(bool value) {
-        if(silenced!=value){silenced=value;repaint();}
-    }
+    // Display silence without writing zero into the attached host parameter.
+    double displayedLevel() const {return isEnabled()?getValue():0.;}
     void paint(juce::Graphics& g)override {
         const float y=getHeight()*.5f-3;
         auto length=getWidth()-22.f;
-        const float pos=static_cast<float>(getValue());
+        const float pos=static_cast<float>(displayedLevel());
         g.setColour(well);g.fillRoundedRectangle(11,y-2.5f,length,5,2.5f);
-        g.setColour(silenced?muted.withAlpha(.46f):input?mint:amber);g.fillRoundedRectangle(11,y-2.5f,length*pos,5,2.5f);
+        if(pos>0.f){g.setColour(input?mint:amber);g.fillRoundedRectangle(11,y-2.5f,length*pos,5,2.5f);}
         for(int i=0;i<=10;++i){g.setColour(muted.withAlpha(.5f));g.fillRect(int(11+length*i*.1f),int(y)+13,1,4);}
-        g.setColour(silenced?muted:ink);g.fillRoundedRectangle(length*pos,y-13,22,26,5);
+        g.setColour(isEnabled()?ink:muted);g.fillRoundedRectangle(length*pos,y-13,22,26,5);
         g.setColour(line);g.fillRect(int(10+length*pos),int(y)-12,2,24);
         if(hasKeyboardFocus(true)){g.setColour(mint);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
     }

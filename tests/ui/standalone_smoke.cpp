@@ -146,8 +146,10 @@ void run(){
     require(wav.size()==1&&wav[0].getSize()==56+94*256*8,"WAV length");
     auto in=wav[0].createInputStream();
     require(in&&in->setPosition(56)&&std::abs(in->readFloat()-.24f)<.0001f,"dry recorded during mute");
-    click("Mute AI accompaniment");
     dial("wet").setValue(.61,juce::sendNotificationSync);
+    click("Mute AI accompaniment");
+    require(!dial("wet").isEnabled()&&!dial("dry").isEnabled()&&
+            control<juce::Label>(*app,"AI level").getText()=="0.00","silent faders");
     require(type->device->play(4)==0.f&&status()=="Live","silent mix while generating");
     click("Mute original input");require(std::abs(dial("dry").getValue()-.8)<.001,"unmute at saved level");
     require(std::abs(type->device->play(4)-.192f)<.001f,"monitor gain");
@@ -166,6 +168,10 @@ void run(){
     open();
     require(button("Mute original input").getToggleState()&&button("Mute AI accompaniment").getToggleState()&&app->getSettings().trim==12&&app->getSettings().parts==3,"settings");
     require(std::abs(dial("wet").getValue()-.61)<.001&&dial("dry").getValue()==.5,"stored muted gains");
+    require(!dial("wet").isEnabled()&&control<juce::Label>(*app,"Input level").getText()=="0.00","reopen muted");
+    click("Mute AI accompaniment");
+    require(dial("wet").isEnabled()&&control<juce::Label>(*app,"AI level").getText()=="0.61","restored AI level");
+    click("Mute AI accompaniment");
     type->device->hz=44100;
     click("Start");pump(250);type->device->play(84);
     require(status()=="Live"&&static_cast<performance::Host&>(*app).timingReport().contains("44100 Hz"),"restart 44100");
