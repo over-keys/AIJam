@@ -66,7 +66,35 @@ public:
     }
 };
 
-class PartButton final : public juce::TextButton {
+// A click or the host restoring focus should not mark a control as selected.
+template<class Control>
+class TabFocus : public Control {
+    bool tabbed=false;
+public:
+    using Control::Control;
+    bool showFocus() const {return tabbed&&this->hasKeyboardFocus(false);}
+    void focusGained(juce::Component::FocusChangeType cause) override {
+        tabbed=cause==juce::Component::focusChangedByTabKey;
+        Control::focusGained(cause);
+        if(tabbed)this->repaint();
+    }
+    void focusLost(juce::Component::FocusChangeType cause) override {
+        clearTabFocus();
+        Control::focusLost(cause);
+    }
+    void mouseDown(const juce::MouseEvent& event) override {
+        // Clicking the already focused control won't trigger focusGained again.
+        clearTabFocus();
+        Control::mouseDown(event);
+    }
+private:
+    void clearTabFocus() {
+        if(tabbed){tabbed=false;this->repaint();}
+    }
+};
+using FocusButton=TabFocus<juce::TextButton>;
+
+class PartButton final : public FocusButton {
 public:
     void paintButton(juce::Graphics& g,bool over,bool down) override {
         const bool on=getToggleState();
@@ -74,7 +102,7 @@ public:
         const float x=28.f,y=getHeight()*.5f;
         const auto fill=on?Colour(0xff1e3936):Colour(0xff242d39);
         panel(g,getLocalBounds(),fill,
-              (over||down||hasKeyboardFocus(true))?ink:(on?mint.withAlpha(.7f):line));
+              showFocus()?mint:(over||down)?muted:(on?mint.withAlpha(.7f):line));
         const auto name=getButtonText();
         {
             juce::Graphics::ScopedSaveState saved(g);
@@ -144,7 +172,7 @@ public:
     }
 };
 
-class Dial final : public juce::Slider {
+class Dial final : public TabFocus<juce::Slider> {
     size_t index=0;
 public:
     void updateHint(){
@@ -210,11 +238,11 @@ public:
             padlock(g,x+15,getHeight()-11.f,muted,true);
         }
         text(g,label,getName(),14,muted,juce::Justification::centred);
-        if(hasKeyboardFocus(true)) {g.setColour(c);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
+        if(showFocus()) {g.setColour(c);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
     }
 };
 
-class Fader final : public juce::Slider {
+class Fader final : public TabFocus<juce::Slider> {
 public:
     Fader(){
         setSliderStyle(LinearHorizontal);
@@ -233,14 +261,14 @@ public:
         for(int i=0;i<=10;++i){g.setColour(muted.withAlpha(.5f));g.fillRect(int(11+length*i*.1f),int(y)+13,1,4);}
         g.setColour(isEnabled()?ink:muted);g.fillRoundedRectangle(length*pos,y-13,22,26,5);
         g.setColour(line);g.fillRect(int(10+length*pos),int(y)-12,2,24);
-        if(hasKeyboardFocus(true)){g.setColour(mint);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
+        if(showFocus()){g.setColour(mint);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
     }
 };
 
-class PeakMeters final : public juce::TextButton {
+class PeakMeters final : public FocusButton {
     std::array<int,2> db{{-601,-601}};
 public:
-    PeakMeters():juce::TextButton("Level meters"){
+    PeakMeters():FocusButton("Level meters"){
         setComponentID("Level meters");
         setClickingTogglesState(true);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -254,7 +282,7 @@ public:
     void paintButton(juce::Graphics& g,bool over,bool down)override {
         if(!getToggleState()){
             const float x=getWidth()*.5f,y=getHeight()*.5f;
-            auto colour=over||down||hasKeyboardFocus(true)?ink:Colour(0xff91a2b4);
+            auto colour=over||down||showFocus()?ink:Colour(0xff91a2b4);
             g.setColour(colour);
             int k=0;
             for(float height:{8.f,15.f,10.f,17.f})
@@ -282,13 +310,13 @@ public:
 }
 
 namespace performance {
-class Action final : public juce::TextButton {
+class Action final : public FocusButton {
 public:
     enum Kind { link, transport, mute, compact, diagnostics, tab, gear, reset, resizePrompt, dismiss };
     const Kind kind;
     bool stopping=false;
     Colour tone=muted;
-    explicit Action(const juce::String& s,Kind k=link):TextButton(s),kind(k){setComponentID(s);}
+    explicit Action(const juce::String& s,Kind k=link):FocusButton(s),kind(k){setComponentID(s);}
     void colour(Colour next){if(next!=tone){tone=next;repaint();}}
     void paintButton(juce::Graphics& g,bool over,bool down)override {
         auto r=getLocalBounds();
@@ -301,7 +329,7 @@ public:
             const auto colour=on?coral:tone;
             auto fill=on?Colour(0xff40262b):Colour(0xff242d39);
             panel(g,r,over||down?fill.brighter(.12f):fill,
-                  hasKeyboardFocus(true)||over?colour:on?coral.withAlpha(.56f):line,6);
+                  showFocus()||over?colour:on?coral.withAlpha(.56f):line,6);
             g.setColour(colour);
             juce::Path speaker;
             speaker.startNewSubPath(x-9,y-3);
@@ -385,7 +413,10 @@ public:
             }
             performance::text(g,r.reduced(3,0),getButtonText(),15,c,juce::Justification::centred,kind==compact);
         }
-        if(hasKeyboardFocus(true)){g.setColour(ink);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
+        if(showFocus()&&kind!=mute){
+            g.setColour(kind==transport&&!stopping?well:mint);
+            g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2),4,1);
+        }
     }
 };
 }

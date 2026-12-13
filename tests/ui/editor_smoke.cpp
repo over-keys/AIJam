@@ -90,7 +90,23 @@ void run(){
     auto level=[&](const char* id){return control<juce::Label>(*editor,id).getText();};
     require(!dial("dry").isEnabled()&&level("Input level")=="0.00"&&
             dial("wet").isEnabled()&&level("AI level")=="0.80","default displayed levels");
+    auto& styleTab=control<performance::Action>(*editor,"Style tab");
+    auto& parameters=control<performance::Action>(*editor,"Parameters");
+    for(auto* button:{&parameters,&styleTab,&control<performance::Action>(*editor,"Model")}){
+        button->grabKeyboardFocus();
+        require(!button->showFocus(),"host focus must not draw a border");
+    }
     snapshot(*editor,"ready");
+    styleTab.grabKeyboardFocus();
+    styleTab.moveKeyboardFocusToSibling(true);
+    require(parameters.showFocus(),"Tab focus on Parameters");
+    const auto now=juce::Time::getCurrentTime();
+    const juce::MouseEvent down(juce::Desktop::getInstance().getMainMouseSource(),{5,5},
+        juce::ModifierKeys::leftButtonModifier,0,0,0,0,0,&parameters,&parameters,now,{5,5},now,1,false);
+    parameters.mouseDown(down);
+    static_cast<juce::Component&>(parameters).mouseUp(down.withNewPosition(juce::Point<int>{-1,-1}));
+    require(!parameters.showFocus(),"mouse clears the Tab outline even on the same button");
+    click("Style tab");
     toggleMeters();process(.7f);require(p->runtime.engine.inputPeak==0.f,"idle meter off");
     toggleMeters();process(.1f);require(p->runtime.engine.inputPeak==.1f,"idle meter on");
     auto& presets=control<StylePicker>(*editor,"Presets");
