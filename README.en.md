@@ -24,7 +24,7 @@ The Windows ZIP is unsigned. Verify the official release and SHA-256 before usin
 1. Choose your audio interface in the host and start at **44.1 kHz or 48 kHz** with your usual buffer size. For dropouts, check the load indicator below before changing the buffer.
 2. Insert AI Jam as an effect on an audio track with instrument input monitoring enabled, or **after a virtual instrument’s audio output**. You can also play a recorded guitar clip in real time to test the effect.
 3. Select the file under **Model → Browse…**. Pick a **Style** or enter a **Prompt**. Only **Drums** is on initially.
-4. Start with **AI accompaniment** low. If you already monitor your instrument through another path, leave **Original input** locked. To monitor it here, click the padlock and slowly raise the fader from zero.
+4. Start with **AI accompaniment** low. If you already monitor your instrument through another path, leave **Original input** muted. To monitor it here, check the fader level and click the speaker icon to unmute.
 5. Click **Start**. At **Waiting**, play your instrument or start playback. **Live** and audible accompaniment confirm that the effect is working. A longer pause returns the effect to waiting, and new input resumes accompaniment automatically.
 
 Send AI Jam’s output to your monitor or master, keeping it out of the effect’s own input. For SYNCROOM, see the [signal routing guide in the Japanese README](README.md#syncroomで一緒に演奏する).
@@ -46,7 +46,7 @@ Press **Esc** to collapse the expanded prompt or close Model or Diagnostics. You
 
 Use **Save** to name a preset. **Delete** removes user presets. Each preset stores just the name and prompt. Built-in styles are protected.
 
-Locking **Original input** sets its level to zero and prevents host gain automation from passing the original signal. Unlocking starts at zero. Legacy projects open unlocked to preserve the existing mix.
+Click either speaker icon to mute that channel. Both levels start at **0.80**. Only **Original input** starts muted. Muting dims the fader but keeps generation running. You can still adjust the level before unmuting.
 
 | Control | What it does |
 |---|---|
@@ -59,11 +59,22 @@ Locking **Original input** sets its level to zero and prevents host gain automat
 | **Silence** | Keep playing for 1–10 seconds after input falls below the threshold (default 4), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
 | **Reset** | One click resets enabled knobs. Parts, mix levels and any locked Trim value are preserved. |
 
+## DAW automation (VST3)
+
+All 15 parameters work with the editor closed.
+
+- Turn **Start / Stop** on to start and off to stop. Choose a model and a prompt first. Allow time for the model to load before playing.
+- Adjust **AI level**, **Input level**, **AI mute** and **Input mute** independently.
+- **Bass**, **Drums** and **Other** guide upcoming generation. Turning all three off selects **Auto**. Use **AI mute** to silence the accompaniment.
+- **Style guidance**, **Audio guidance**, **Role guidance**, **Temperature**, **Top-K**, **Input sensitivity** and **Silence timeout** correspond to the seven live knobs.
+
+Projects open stopped. The session runs independently of the DAW transport and starts when the host sends an On value for **Start / Stop**. Starting, stopping and changing generation settings are not sample-accurate.
+
 ## Standalone (experimental)
 
 [Build from source](docs/BUILD-CANDIDATE.md) with `./build.ps1 -Target Standalone`. The playing controls and saved styles are shared with the VST3. Select **Audio** while stopped, choose a mono or stereo input, stereo output and 44.1 or 48 kHz, then click **Done**. Standalone compensates for the device's reported input and output latency.
 
-While waiting or playing, **Record mix** records the original instrument and the level-adjusted accompaniment to a stereo float WAV in Music/AI Jam. **Original input** only controls monitoring. Locking it keeps your instrument in the recording. **Stop recording** ends the take and leaves the session running. The device name returns about three seconds after saving. **Show file** still reveals the last saved WAV.
+While waiting or playing, **Record mix** records the original instrument and the level-adjusted accompaniment to a stereo float WAV in Music/AI Jam. **Original input** only controls monitoring. Muting it keeps your instrument in the recording. Muting **AI accompaniment** also mutes it in the recording. **Stop recording** ends the take and leaves the session running. The device name returns about three seconds after saving. **Show file** still reveals the last saved WAV.
 
 ## Playing with AI Jam
 

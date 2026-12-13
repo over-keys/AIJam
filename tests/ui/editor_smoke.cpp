@@ -21,12 +21,25 @@ void run(){
         p->processBlock(audio,midi);
         return audio.getSample(0,255);
     };
-    auto dry=p->params.getParameter("dry");
-    require(dry&&p->inputLocked,"new project lock");
+    auto parameter=[&](const char* id){
+        auto* param=p->params.getParameter(id);
+        require(param&&param->isAutomatable(),id);
+        return param;
+    };
+    auto* run=parameter("run");
+    require(p->getParameters().size()==15&&run->isBoolean()&&run->getValue()==0.f,"15 live parameters");
+    auto dry=parameter("dry");
+    auto& engine=p->runtime.engine;
+    auto* aiMute=p->params.getParameter("aiMute");
+    auto* inputMute=p->params.getParameter("inputMute");
+    for(auto* param:{aiMute,inputMute})
+        require(param&&param->isBoolean()&&param->isAutomatable(),"host mute parameters");
+    require(dry&&engine.inputMuted&&!engine.aiMuted&&std::abs(dry->getValue()-.8f)<.001f
+            &&std::abs(p->params.getParameter("wet")->getValue()-.8f)<.001f,"default mutes and gain");
     dry->setValueNotifyingHost(.6f);
-    require(process(.25f)==0.f,"automation must not leak through lock");
-    p->lockInput(false);
-    require(process(.25f)==0.f && dry->getValue()==0.f,"unlock at zero");
+    require(process(.25f)==0.f,"automation must not leak through mute");
+    inputMute->setValueNotifyingHost(0.f);
+    require(std::abs(process(.25f)-.15f)<.0001f,"unmute uses current gain");
     dry->setValueNotifyingHost(.5f);
     process(.25f);
     require(std::abs(process(.25f)-.125f)<.0001f,"dry gain");
@@ -35,16 +48,33 @@ void run(){
     auto xml=juce::AudioProcessor::getXmlFromBinary(legacy.getData(),(int)legacy.getSize());
     require(xml!=nullptr,"state");
     xml->removeAttribute("inputLocked");
+    xml->removeAttribute("aiMuted");
+    auto* values=xml->getChildByName("PARAMETERS");
+    for(int i=values->getNumChildElements();--i>=0;){
+        auto* child=values->getChildElement(i);
+        const auto id=child->getStringAttribute("id");
+        if(id!="wet"&&id!="dry")values->removeChildElement(child,true);
+    }
+    xml->setAttribute("parts",5);
+    xml->setAttribute("temperature",1.3);
     juce::AudioProcessor::copyXmlToBinary(*xml,legacy);
-    p->lockInput(true);
+    inputMute->setValueNotifyingHost(1.f);
+    aiMute->setValueNotifyingHost(1.f);
     p->setStateInformation(legacy.getData(),(int)legacy.getSize());
-    require(!p->inputLocked && std::abs(process(.25f)-.125f)<.0001f,"legacy automation");
-    p->lockInput(true);
+    require(!engine.aiMuted&&!engine.inputMuted && std::abs(process(.25f)-.125f)<.0001f,"legacy automation");
+    require(p->getSettings().parts==5&&p->getSettings().generation.units[3]==13,"legacy parts and generation");
+    xml->setAttribute("parts",2);xml->setAttribute("temperature",1.);
+    xml->setAttribute("inputLocked",true);
+    xml->getChildByName("PARAMETERS")->getChildByAttribute("id","dry")->setAttribute("value",0.);
+    juce::AudioProcessor::copyXmlToBinary(*xml,legacy);
+    p->setStateInformation(legacy.getData(),(int)legacy.getSize());
+    require(engine.inputMuted&&std::abs(dry->getValue()-.8f)<.001f&&process(.25f)==0.f,"legacy locked input");
     std::unique_ptr<juce::AudioProcessorEditor> editor;
     auto open=[&]{editor.reset(p->createEditor());editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);editor->setVisible(true);pump(40);};
     auto click=[&](const char* id){
         auto& b=control<juce::Button>(*editor,id);
         require(b.isVisible()&&b.isEnabled(),id);
+        if(b.getClickingTogglesState())b.setToggleState(!b.getToggleState(),juce::dontSendNotification);
         b.onClick();
     };
     auto dial=[&](const char* id)->juce::Slider&{return control<juce::Slider>(*editor,id);};
@@ -79,12 +109,14 @@ void run(){
     auto& list=control<juce::ComboBox>(presets,"Style list");
     list.setSelectedId(2,juce::sendNotificationSync);
     require(presets.currentName()=="Jazz / Swing"&&!remove.isEnabled(),"restore built-in");
-    click("Original input lock");
-    require(dial("dry").isEnabled()&&dial("dry").getValue()==0.,"unlock");
+    click("Mute original input");
+    require(inputMute->getValue()==0.f&&!engine.inputMuted&&std::abs(dial("dry").getValue()-.8)<.001,"unmute");
     dial("dry").setValue(.66,juce::sendNotificationSync);
     require(std::abs(dry->getValue()-.66)<.001,"dry attachment");
-    click("Original input lock");
-    require(!dial("dry").isEnabled()&&dry->getValue()==0.f,"lock at zero");
+    click("Mute original input");
+    require(dial("dry").isEnabled()&&engine.inputMuted&&std::abs(dry->getValue()-.66f)<.001f,"mute retains level");
+    dial("dry").setValue(.5,juce::sendNotificationSync);
+    require(process(.25f)==0.f&&engine.inputMuted,"muted fader edit");
     const auto wetBounds=dial("wet").getBounds();
     auto& transport=control<juce::Button>(*editor,"Start");
     const auto startBounds=transport.getBounds();
@@ -129,7 +161,7 @@ void run(){
     snapshot(*editor,"parameters");click("Style tab");
     click("Start");
     for(int i=0;!p->runtime.engine.ready&&i<150;++i)pump(10);
-    require(p->runtime.engine.ready,"start");
+    require(p->runtime.engine.ready&&run->getValue()==1.f,"start automation");
     pump(150);
     require(status()=="Waiting"&&transport.getButtonText()=="Stop","wait display");
     require(dial("Style").isVisible()&&!dial("Trim").isEnabled(),"live controls");
@@ -140,7 +172,13 @@ void run(){
     require(audio.getSample(0,255)>.1f,"AI playback");
     require(status()=="Live"&&transport.getBounds()==startBounds&&dial("wet").getBounds()==wetBounds,"live display");
     snapshot(*editor,"live");
-    auto& engine=p->runtime.engine;
+    click("Mute AI accompaniment");play(4,.24f);
+    require(engine.playing&&aiMute->getValue()==1.f&&engine.aiMuted&&audio.getSample(0,255)==0.f,"mute both without stopping");
+    click("Mute original input");play(4,.24f);
+    require(std::abs(audio.getSample(0,255)-.12f)<.001f,"input only");
+    snapshot(*editor,"input-only");
+    click("Mute original input");click("Mute AI accompaniment");play(4,.24f);
+    require(audio.getSample(0,255)>.1f&&!engine.aiMuted,"restore AI");
     auto& ui=control<PerformanceEditor>(*editor,"Performance");
     auto& health=control<performance::Action>(*editor,"Diagnostics");
     auto oldMean=engine.meanMs.load();
@@ -171,6 +209,7 @@ void run(){
     for(size_t i=0;i<7;++i){
         auto d=jam::dialSpec(i);
         dial(d.name).setValue(d.high,juce::sendNotificationSync);
+        require(std::abs(parameter(Processor::dialIds[i])->getValue()-1.f)<.001f,"knob to host");
     }
     play(14,.2f);
     require(p->getSettings().generation.inputSensitivity==100,"sensitivity");
@@ -200,23 +239,33 @@ void run(){
     }
     process(.18f);
     require(p->runtime.armed(),"active before editor close");
-    editor.reset();play(8,.18f);require(p->runtime.armed(),"close keeps session");
+    click("Mute AI accompaniment");editor.reset();play(8,.18f);require(p->runtime.armed(),"close keeps session");
     p->params.getParameter("wet")->setValueNotifyingHost(.43f);
     dry->setValueNotifyingHost(.72f);
+    play(4,.18f);require(audio.getSample(0,255)==0.f,"both mutes survive automation and editor close");
+    inputMute->setValueNotifyingHost(0.f);play(4,.18f);
+    require(std::abs(audio.getSample(0,255)-.1296f)<.001f,"host unmutes input with editor closed");
+    inputMute->setValueNotifyingHost(1.f);
+    aiMute->setValueNotifyingHost(0.f);play(4,.18f);
+    require(audio.getSample(0,255)>.01f,"host unmutes AI with editor closed");
+    aiMute->setValueNotifyingHost(1.f);play(4,.18f);
+    require(audio.getSample(0,255)==0.f,"host mutes AI with editor closed");
     open();require(dial("Style").isVisible()&&!dial("Trim").isEnabled(),"reopen live");
-    require(std::abs(dial("wet").getValue()-.43)<.001&&!dial("dry").isEnabled(),"automation while editor closed");
-    click("Original input lock");
-    require(dry->getValue()==0.f&&dial("dry").getValue()==0.,"clear automated dry before unlock");
-    click("Original input lock");
+    require(std::abs(dial("wet").getValue()-.43)<.001&&std::abs(dial("dry").getValue()-.72)<.001,"automation while editor closed");
+    click("Mute original input");
+    require(std::abs(process(.25f)-.18f)<.001f,"current automated gain after unmute");
+    click("Mute original input");
     click("Start");pump(340);require(p->runtime.engine.finished,"stop");
     require(control<juce::TextEditor>(*editor,"Prompt").isVisible(),"restore editor");
     juce::MemoryBlock current;
     p->getStateInformation(current);
-    p->lockInput(false);
+    inputMute->setValueNotifyingHost(0.f);aiMute->setValueNotifyingHost(0.f);
     p->setStateInformation(current.getData(),(int)current.getSize());
-    require(p->inputLocked&&p->getSettings().trim==12&&p->getSettings().parts==3,"state round trip");
+    require(engine.aiMuted&&engine.inputMuted&&p->getSettings().trim==12&&p->getSettings().parts==3,"state round trip");
     pump(320);
-    require(!dial("dry").isEnabled(),"restored lock");
+    require(control<juce::Button>(*editor,"Mute original input").getToggleState()&&
+            control<juce::Button>(*editor,"Mute AI accompaniment").getToggleState(),"restored mutes");
+    click("Mute AI accompaniment");
     p->releaseResources();
     p->setRateAndBufferSizeDetails(44100,128);
     p->prepareToPlay(44100,128);pump(320);
@@ -229,7 +278,43 @@ void run(){
     snapshot(*editor,"paused");
     process(.25f);pump(320);
     require(status()=="Paused"&&!p->runtime.armed()&&p->runtime.hostInterrupted,"resume requires restart");
-    editor.reset();p->releaseResources();
+    editor.reset();
+    require(run->getValue()==0.f,"interruption disarms automation");
+    run->setValueNotifyingHost(1.f);pump(100);
+    require(p->armed()&&engine.ready,"host starts without editor");
+    play(65,.25f);
+    auto starts=mockStarts;
+    parameter("bass")->setValueNotifyingHost(0.f);
+    parameter("drums")->setValueNotifyingHost(0.f);
+    parameter("other")->setValueNotifyingHost(1.f);
+    for(auto* id:Processor::dialIds)parameter(id)->setValueNotifyingHost(1.f);
+    play(35,.25f);
+    require(engine.playing&&mockRole=="other"&&mockStarts==starts,"live part automation without restart");
+    const auto generation=p->getSettings().generation;
+    for(size_t i=0;i<5;++i)
+        require(generation.units[i]==jam::generationSpecs[i].max&&
+                mockOptions.at(jam::generationSpecs[i].key)==generation.option(i),"live knob automation");
+    require(generation.inputSensitivity==100&&generation.silenceSeconds==10,"gate automation");
+    juce::MemoryBlock live;
+    p->getStateInformation(live);
+    require(p->armed()&&run->getValue()==1.f,"saving preserves the current performance");
+    run->setValueNotifyingHost(0.f);pump(150);
+    require(!p->armed()&&engine.finished,"host stops without editor");
+    parameter("other")->setValueNotifyingHost(0.f);
+    require(!p->getSettings().parts,"all parts off selects Auto");
+    parameter("topK")->setValueNotifyingHost(0.f);
+    p->setStateInformation(live.getData(),(int)live.getSize());pump(100);
+    require(!p->armed()&&run->getValue()==0.f&&p->getSettings().parts==4&&
+            p->getSettings().generation==generation,"restores controls without starting");
+    open();
+    require(control<juce::Button>(*editor,"Other").getToggleState()&&dial("Top-K").getValue()==100,"host to UI");
+    parameter("other")->setValueNotifyingHost(0.f);pump(300);
+    require(control<juce::Button>(*editor,"Auto").getToggleState(),"Auto indicator tracks host");
+    editor.reset();
+    p->setNonRealtime(true);
+    run->setValueNotifyingHost(1.f);pump(100);
+    require(!p->armed()&&run->getValue()==0.f,"offline rendering cannot start session");
+    p->releaseResources();
 }
 }
 int main(){

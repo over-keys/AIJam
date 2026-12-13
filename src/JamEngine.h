@@ -255,6 +255,8 @@ public:
     std::atomic<bool> ready{false},finished{true},stopRequested{false},playing{false};
     std::atomic<std::uint64_t> consumed{0};
     std::atomic<float> lastMs{0},peakMs{0},wet{0.8f},dry{0.f};
+    // Keep fader values intact. Mutes affect the gain ramps, never the input gate.
+    std::atomic<bool> aiMuted{false},inputMuted{true};
     std::atomic<bool> metersEnabled{true};
     std::atomic<float> meanMs{0},p95Ms{0},inputPeak{0},aiPeak{0};
     std::atomic<std::uint64_t> late{0},missing{0},gapEvents{0},processed{0},slow{0},clipped{0};
@@ -324,7 +326,8 @@ public:
     template<class MixSink>
     void processWithMix(const float* const* ins,int ni,float* const* outs,int no,int n,MixSink&& sink) noexcept {
         const bool live=ready.load(std::memory_order_acquire) && !stopRequested.load(std::memory_order_relaxed) && !overflow.load(std::memory_order_relaxed);
-        const auto a=wet.load(std::memory_order_relaxed), d=dry.load(std::memory_order_relaxed);
+        const auto a=aiMuted.load(std::memory_order_relaxed)?0.f:wet.load(std::memory_order_relaxed);
+        const auto d=inputMuted.load(std::memory_order_relaxed)?0.f:dry.load(std::memory_order_relaxed);
         const float* left=nullptr; const float* right=nullptr;
         for(int c=0;c<ni;++c) if(ins[c]) { if(!left)left=ins[c]; else if(!right){right=ins[c];break;} }
         if(!right)right=left;

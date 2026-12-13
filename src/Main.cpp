@@ -85,7 +85,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         root.setAttribute("parts",static_cast<int>(s.parts));
         root.setAttribute("wet",static_cast<double>(engine.wet.load()));
         root.setAttribute("dry",static_cast<double>(engine.dry.load()));
-        root.setAttribute("inputLocked",inputLocked.load());
+        performance::writeMutes(root,engine);
         root.setAttribute("metersEnabled",engine.metersEnabled.load());
         root.setAttribute("offset",s.trim);
         writeGeneration(root,s.generation);
@@ -101,6 +101,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         settingsWarning.clear();dirty=false;savedAudioXml=currentAudioXml;return true;
     }
     void loadSettings() {
+        engine.dry=performance::defaultMixLevel;
         auto root=juce::XmlDocument::parse(settingsFile);
         const bool valid=root && root->hasTagName("AIJAM_SETTINGS");
         if(valid) {
@@ -114,10 +115,11 @@ class MainComponent final : public juce::Component, public performance::Host,
             s.generation=readGeneration(*root);
             setSettings(std::move(s));
             // Preserve the monitor mix of older installations.
-            inputLocked=root->getBoolAttribute("inputLocked",false);
+            performance::readMutes(*root,engine);
             engine.metersEnabled=root->getBoolAttribute("metersEnabled",true);
-            engine.wet=static_cast<float>(juce::jlimit(0.,1.,number("wet",.8)));
-            engine.dry=inputLocked.load()?0.f:static_cast<float>(juce::jlimit(0.,1.,number("dry",0)));
+            engine.wet=static_cast<float>(juce::jlimit(0.,1.,number("wet",performance::defaultMixLevel)));
+            const auto dry=static_cast<float>(juce::jlimit(0.,1.,number("dry",0)));
+            engine.dry=performance::legacyLock(*root)&&dry==0.f?performance::defaultMixLevel:dry;
         }
         auto err=devices.initialise(2,2,valid?root->getChildByName("DEVICESETUP"):nullptr,true);
         if(err.isNotEmpty())sessionWarning=err;
@@ -133,12 +135,7 @@ class MainComponent final : public juce::Component, public performance::Host,
     }
     void mixChanged(float wet,float dry) override {
         engine.wet=wet;
-        engine.dry=inputLocked.load()?0.f:dry;
-        markDirty();
-    }
-    void lockInput(bool lock) override {
-        engine.dry=0.f;
-        inputLocked=lock;
+        engine.dry=dry;
         markDirty();
     }
     int rateHz() const override {

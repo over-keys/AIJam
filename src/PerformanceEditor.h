@@ -21,7 +21,8 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     performance::Fader wet,dry;
     Action start{"Start",Action::transport}, styleTab{"Style",Action::tab}, parameters{"Parameters",Action::tab},
            model{"Model",Action::gear}, resetDials{"Reset",Action::reset},
-           automatic{"Auto",Action::compact}, lock{"Original input lock",Action::lock},
+           automatic{"Auto",Action::compact}, aiMute{"Mute AI accompaniment",Action::mute},
+           inputMute{"Mute original input",Action::mute},
            expand{"Expand",Action::resizePrompt}, health{"Diagnostics",Action::diagnostics},
            copy{"Copy report"}, closeModel{"Close model",Action::dismiss},
            closeStats{"Close diagnostics",Action::dismiss};
@@ -90,26 +91,31 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             p.settingsChanged();
         }
     }
-    void publishMix() {
-        p.mixChanged(static_cast<float>(wet.getValue()),p.inputLocked.load()?0.f:static_cast<float>(dry.getValue()));
-    }
-    void updateWet() {
-        wetValue.setText(juce::String(wet.getValue(),2),juce::dontSendNotification);
-        tint(wetValue,wet.getValue()>0?performance::amber:performance::coral);
-    }
     void updateMix() {
-        const bool locked=p.inputLocked.load();
-        dry.setEnabled(!locked);
-        lock.setToggleState(locked,juce::dontSendNotification);
-        lock.setTooltip(locked?"Unlock original input at zero":"Mute and lock original input");
-        updateWet();
-        tint(dryValue,locked?performance::muted:performance::mint);
-        dryValue.setText(juce::String(locked?0.:dry.getValue(),2),juce::dontSendNotification);
+        auto sync=[](Action& button,performance::Fader& fader,juce::Label& value,bool muted){
+            button.setToggleState(muted,juce::dontSendNotification);
+            button.setTooltip(juce::String(muted?"Unmute ":"Mute ")+(fader.input?"original input":"AI accompaniment"));
+            fader.setMuted(muted);
+            value.setText(juce::String(fader.getValue(),2),juce::dontSendNotification);
+            tint(value,muted?performance::muted:button.tone);
+        };
+        auto& e=p.getEngine();
+        sync(aiMute,wet,wetValue,e.aiMuted.load());
+        sync(inputMute,dry,dryValue,e.inputMuted.load());
     }
     void resetControls() {
-        for(size_t i=0;i<8;++i)
+        auto* a=p.automation();
+        if(a)a->resetDials();
+        for(size_t i=a?7:0;i<8;++i)
             if(dials[i].isEnabled())dials[i].setValue(jam::dialSpec(i).initial,juce::dontSendNotification);
         store();refresh();
+    }
+    void changeParts(unsigned bit) {
+        auto* a=p.automation();
+        if(a)state.setParts(a->partMask());
+        if(bit)state.togglePart(bit);else state.automatic();
+        if(a)a->setParts(state.parts);else store();
+        updateParts();
     }
     void updateParts() {
         for(size_t i=0;i<3;++i)parts[i].setToggleState((state.parts&(1u<<i))!=0,juce::dontSendNotification);
@@ -148,7 +154,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         dials[7].updateHint();
         for(auto& b:parts){b.setVisible(!expanded);b.setEnabled(!busy||armed);}
         automatic.setEnabled(!busy||armed);
-        for(auto* c:std::initializer_list<juce::Component*>{&automatic,&wet,&dry,&lock,&wetValue,&dryValue})c->setVisible(!expanded);
+        for(auto* c:std::initializer_list<juce::Component*>{&automatic,&wet,&dry,&aiMute,&inputMute,&wetValue,&dryValue})c->setVisible(!expanded);
         updateParts();updateMix();
         resized();repaint();
     }
@@ -235,12 +241,16 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         busy=p.draining()||!e.finished.load();armed=p.armed();
         const bool changed=seen!=p.revision();
         if(changed)load();
+        if(auto* a=p.automation();a&&state.parts!=a->partMask()){
+            state.setParts(a->partMask());
+            updateParts();
+        }
         if(wasArmed!=armed)state.session(armed);
         const bool cached=e.retained.load();
         if(wasBusy!=busy||wasArmed!=armed||changed||cached!=retained){
             retained=cached;
             refresh();
-        }else if(lock.getToggleState()!=p.inputLocked.load())updateMix();
+        }else if(aiMute.getToggleState()!=e.aiMuted.load()||inputMute.getToggleState()!=e.inputMuted.load())updateMix();
         if(isTimerRunning()&&wasBusy!=busy)startTimerHz(busy?10:4);
         if(!isShowing()&&isTimerRunning())return;
         const auto now=juce::Time::getMillisecondCounterHiRes();
@@ -301,6 +311,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     }
 public:
     static constexpr int defaultWidth=748,defaultHeight=649;
+    juce::Slider& liveDial(size_t i){return dials.at(i);}
     juce::Slider& wetSlider(){return wet;}
     juce::Slider& drySlider(){return dry;}
     void syncMix(){updateMix();}
@@ -311,10 +322,10 @@ public:
         setLookAndFeel(&look);
         for(auto* s:{&wet,&dry})s->setRange(0,1,.01);
         wet.setValue(p.getEngine().wet.load(),juce::dontSendNotification);
-        dry.setValue(p.inputLocked.load()?0.f:p.getEngine().dry.load(),juce::dontSendNotification);
-        wet.setDoubleClickReturnValue(true,.8);dry.setDoubleClickReturnValue(true,0.);
+        dry.setValue(p.getEngine().dry.load(),juce::dontSendNotification);
+        for(auto* s:{&wet,&dry})s->setDoubleClickReturnValue(true,performance::defaultMixLevel);
         for(auto* c:std::initializer_list<juce::Component*>{&path,&prompt,&styles,&start,&model,&styleTab,&parameters,&resetDials,
-                &current,&automatic,&lock,&expand,&health,&context,&copy,&closeModel,&closeStats,&browse,&unload,&status,
+                &current,&automatic,&aiMute,&inputMute,&expand,&health,&context,&copy,&closeModel,&closeStats,&browse,&unload,&status,
                 &wetValue,&dryValue,&meters,&wet,&dry,&notice})addAndMakeVisible(c);
         meters.setToggleState(p.getEngine().metersEnabled.load(),juce::dontSendNotification);
         meters.onClick=[this]{
@@ -338,16 +349,16 @@ public:
         readings[6].setComponentID("Clips");
         for(size_t i=0;i<8;++i){
             auto& d=dials[i];d.setup(i);addChildComponent(d);
-            d.onValueChange=[this]{store();};
+            if(i==7||!p.automation())d.onValueChange=[this]{store();};
         }
         for(size_t i=0;i<parts.size();++i){
             auto& b=parts[i];
             const char* names[]={"Bass","Drums","Other"};
             b.setButtonText(names[i]);b.setComponentID(names[i]);
-            b.onClick=[this,i]{state.togglePart(1u<<i);updateParts();store();};
+            b.onClick=[this,i]{changeParts(1u<<i);};
             addAndMakeVisible(b);
         }
-        automatic.onClick=[this]{state.automatic();updateParts();store();};
+        automatic.onClick=[this]{changeParts(0);};
         automatic.setTooltip("Automatic parts | Click again to restore your selection");
         prompt.setComponentID("Prompt");prompt.setTitle("Style prompt");
         prompt.setMultiLine(true,true);prompt.setReturnKeyStartsNewLine(true);
@@ -379,16 +390,23 @@ public:
         closeStats.setTooltip("Close diagnostics");
         wet.setTitle("AI accompaniment");dry.setTitle("Original input");
         wet.setComponentID("wet");dry.setComponentID("dry");dry.input=true;
-        wet.onValueChange=[this]{updateWet();publishMix();};
+        wet.onValueChange=[this]{
+            wetValue.setText(juce::String(wet.getValue(),2),juce::dontSendNotification);
+            p.mixChanged(static_cast<float>(wet.getValue()),static_cast<float>(dry.getValue()));
+        };
         dry.onValueChange=[this]{
-            publishMix();
-            if(!p.inputLocked.load())dryValue.setText(juce::String(dry.getValue(),2),juce::dontSendNotification);
+            dryValue.setText(juce::String(dry.getValue(),2),juce::dontSendNotification);
+            p.mixChanged(static_cast<float>(wet.getValue()),static_cast<float>(dry.getValue()));
         };
-        lock.onClick=[this]{
-            p.lockInput(!p.inputLocked.load());
-            dry.setValue(0.,juce::dontSendNotification);
-            updateMix();
-        };
+        aiMute.colour(amber);inputMute.colour(mint);
+        for(auto* button:{&aiMute,&inputMute}){
+            button->setClickingTogglesState(true);
+            button->setMouseCursor(juce::MouseCursor::PointingHandCursor);
+            button->onClick=[this,button]{
+                p.setMuted(button==&inputMute,button->getToggleState());
+                updateMix();
+            };
+        }
         start.onClick=[this]{transport();};
         browse.onClick=[this]{selectModel();};
         unload.onClick=[this]{p.unload();timerCallback();};
@@ -476,7 +494,7 @@ public:
             auto block=r.withSizeKeepingCentre(r.getWidth(),juce::jmin(80,r.getHeight()));
             auto row=block.removeFromTop(28);
             value.setBounds(row.removeFromRight(58));
-            if(control.input)lock.setBounds(row.getX()+120,row.getY(),32,28);
+            (control.input?inputMute:aiMute).setBounds(row.removeFromLeft(38));
             control.setBounds(block);
         };
         fader(wet,wetValue,mix.removeFromTop(mix.getHeight()/2));fader(dry,dryValue,mix);
@@ -520,12 +538,10 @@ public:
         g.fillRect(x,strip.getBottom()+14,strip.getWidth(),1);
         g.fillRect((left.getRight()+right.getX())/2,left.getY(),1,left.getHeight());
         heading(left.withHeight(30),"PARTS");heading(right.withHeight(30),"OUTPUT MIX");
-        auto mixLabel=[&](juce::Label& v,juce::String s,Colour c){
-            auto r=Rect(right.getX(),v.getY(),right.getWidth()-72,28);
-            g.setColour(c);g.fillRoundedRectangle(r.getX()*1.f,r.getY()+6.f,4,16,2);
-            text(g,r.withTrimmedLeft(14),s,17,ink);
+        auto mixLabel=[&](const Action& button,const juce::Label& value,const char* title){
+            text(g,{button.getRight()+10,button.getY(),value.getX()-button.getRight()-16,button.getHeight()},title,17,ink);
         };
-        mixLabel(wetValue,"AI accompaniment",amber);
-        mixLabel(dryValue,"Original input",mint);
+        mixLabel(aiMute,wetValue,"AI accompaniment");
+        mixLabel(inputMute,dryValue,"Original input");
     }
 };

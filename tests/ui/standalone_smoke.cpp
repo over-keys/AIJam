@@ -76,11 +76,14 @@ void run(){
     auto dial=[&](const char* name)->juce::Slider&{return control<juce::Slider>(*app,name);};
     auto button=[&](const char* name)->juce::Button&{return control<juce::Button>(*app,name);};
     auto click=[&](const char* name){
-        auto& b=button(name);require(b.isShowing()&&b.isEnabled(),name);b.onClick();
+        auto& b=button(name);require(b.isShowing()&&b.isEnabled(),name);
+        if(b.getClickingTogglesState())b.setToggleState(!b.getToggleState(),juce::dontSendNotification);
+        b.onClick();
     };
     auto status=[&]{return control<juce::Label>(*app,"Status").getText();};
     open();
-    require(app->inputLocked&&!dial("dry").isEnabled(),"default lock");
+    require(button("Mute original input").getToggleState()&&!button("Mute AI accompaniment").getToggleState()
+            &&std::abs(dial("dry").getValue()-.8)<.001&&std::abs(dial("wet").getValue()-.8)<.001,"default mix");
     require(!button("Record mix").isEnabled(),"idle record");
     type->device->hz=96000;
     pump(320);
@@ -116,7 +119,7 @@ void run(){
     require(!button("Audio").isEnabled()&&!dial("Trim").isEnabled(),"live locks");
     require(button("Record mix").isEnabled(),"record ready");
     click("Record mix");require(button("Record mix").getButtonText()=="Stop recording","recording");
-    require(type->device->play(2)==0.f,"locked monitor");
+    require(type->device->play(2)==0.f,"muted monitor");
     require(type->device->play(92)>.1f&&status()=="Live","live playback");
     snapshot(*app,"standalone-live");
     for(auto size:{std::pair{620,636},std::pair{1100,900},std::pair{PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight+60}}){
@@ -142,26 +145,27 @@ void run(){
     auto wav=music.getChildFile("AI Jam").findChildFiles(juce::File::findFiles,false,"*.wav");
     require(wav.size()==1&&wav[0].getSize()==56+94*256*8,"WAV length");
     auto in=wav[0].createInputStream();
-    require(in&&in->setPosition(56)&&std::abs(in->readFloat()-.24f)<.0001f,"dry recorded during lock");
-    dial("wet").setValue(0,juce::sendNotificationSync);
-    click("Original input lock");require(dial("dry").getValue()==0,"unlock at zero");
-    dial("dry").setValue(.5,juce::sendNotificationSync);
-    require(std::abs(type->device->play(4)-.12f)<.001f,"monitor gain");
-    click("Original input lock");require(type->device->play(3)==0.f,"monitor lock");
-    click("Original input lock");dial("dry").setValue(.5,juce::sendNotificationSync);
+    require(in&&in->setPosition(56)&&std::abs(in->readFloat()-.24f)<.0001f,"dry recorded during mute");
+    click("Mute AI accompaniment");
+    dial("wet").setValue(.61,juce::sendNotificationSync);
+    require(type->device->play(4)==0.f&&status()=="Live","silent mix while generating");
+    click("Mute original input");require(std::abs(dial("dry").getValue()-.8)<.001,"unmute at saved level");
+    require(std::abs(type->device->play(4)-.192f)<.001f,"monitor gain");
+    click("Mute original input");require(type->device->play(3)==0.f,"monitor mute");
+    click("Mute original input");dial("dry").setValue(.5,juce::sendNotificationSync);
     type->device->play(2);
     click("Start");
     require(type->device->play(1)==0.f&&std::abs(type->device->first-.12f)<.001f&&
             type->device->middle>.04f&&type->device->middle<.07f,"manual stop fade");
-    pump(320);click("Original input lock");
+    pump(320);click("Mute original input");
     require(button("Audio").isEnabled()&&control<StylePicker>(*app,"Presets").isVisible(),"stop");
     pump(3000);
     require(!recording.isVisible()&&control<juce::Label>(*app,"Device name").isShowing()&&
             button("Show file").isEnabled(),"restore device name after saving");
     app.reset();
     open();
-    require(app->inputLocked&&app->getSettings().trim==12&&app->getSettings().parts==3,"settings");
-    require(dial("wet").getValue()==0.,"stored gain");
+    require(button("Mute original input").getToggleState()&&button("Mute AI accompaniment").getToggleState()&&app->getSettings().trim==12&&app->getSettings().parts==3,"settings");
+    require(std::abs(dial("wet").getValue()-.61)<.001&&dial("dry").getValue()==.5,"stored muted gains");
     type->device->hz=44100;
     click("Start");pump(250);type->device->play(84);
     require(status()=="Live"&&static_cast<performance::Host&>(*app).timingReport().contains("44100 Hz"),"restart 44100");
@@ -171,9 +175,9 @@ void run(){
     app.reset();
     auto xml=juce::XmlDocument::parse(settings);
     require(xml!=nullptr,"saved state");
-    xml->removeAttribute("inputLocked");xml->setAttribute("dry",.35);xml->setAttribute("parts",5);
+    xml->removeAttribute("aiMuted");xml->removeAttribute("inputLocked");xml->setAttribute("dry",.35);xml->setAttribute("parts",5);
     require(xml->writeTo(settings),"legacy settings");
-    open();require(!app->inputLocked&&std::abs(dial("dry").getValue()-.35)<.001&&app->getSettings().parts==5,"legacy mix");
+    open();require(!button("Mute original input").getToggleState()&&std::abs(dial("dry").getValue()-.35)<.001&&app->getSettings().parts==5,"legacy mix");
 }
 }
 int main(){

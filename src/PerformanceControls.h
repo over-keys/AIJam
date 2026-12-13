@@ -203,7 +203,7 @@ public:
         juce::String v(getValue(),index<4?1:0);
         if(index==6)v+=" s";
         if(index==7){if(getValue()>0)v="+"+v;v+=" ms";}
-        text(g,{0,int(y)-10,getWidth(),20},v,index==7?14.f:16.f,getValue()==jam::dialSpec(index).initial?ink:c,juce::Justification::centred);
+        text(g,{0,int(y)-10,getWidth(),20},v,index==7?14.f:16.f,std::abs(getValue()-jam::dialSpec(index).initial)<.0001?ink:c,juce::Justification::centred);
         auto label=getLocalBounds().removeFromBottom(20);
         if(index==7&&!isEnabled()){
             label.translate(-9,0);
@@ -222,14 +222,18 @@ public:
         setScrollWheelEnabled(false);setWantsKeyboardFocus(true);
     }
     bool input=false;
+    bool silenced=false;
+    void setMuted(bool value) {
+        if(silenced!=value){silenced=value;repaint();}
+    }
     void paint(juce::Graphics& g)override {
         const float y=getHeight()*.5f-3;
         auto length=getWidth()-22.f;
-        const float pos=isEnabled()?(float)getValue():0;
+        const float pos=static_cast<float>(getValue());
         g.setColour(well);g.fillRoundedRectangle(11,y-2.5f,length,5,2.5f);
-        g.setColour(input?mint:amber);g.fillRoundedRectangle(11,y-2.5f,length*pos,5,2.5f);
+        g.setColour(silenced?muted.withAlpha(.46f):input?mint:amber);g.fillRoundedRectangle(11,y-2.5f,length*pos,5,2.5f);
         for(int i=0;i<=10;++i){g.setColour(muted.withAlpha(.5f));g.fillRect(int(11+length*i*.1f),int(y)+13,1,4);}
-        g.setColour(isEnabled()?ink:muted.withAlpha(.6f));g.fillRoundedRectangle(length*pos,y-13,22,26,5);
+        g.setColour(silenced?muted:ink);g.fillRoundedRectangle(length*pos,y-13,22,26,5);
         g.setColour(line);g.fillRect(int(10+length*pos),int(y)-12,2,24);
         if(hasKeyboardFocus(true)){g.setColour(mint);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
     }
@@ -282,7 +286,7 @@ public:
 namespace performance {
 class Action final : public juce::TextButton {
 public:
-    enum Kind { link, transport, lock, compact, diagnostics, tab, gear, reset, resizePrompt, dismiss };
+    enum Kind { link, transport, mute, compact, diagnostics, tab, gear, reset, resizePrompt, dismiss };
     const Kind kind;
     bool stopping=false;
     Colour tone=muted;
@@ -294,8 +298,28 @@ public:
         Colour c=on&&kind!=diagnostics?mint:tone;
         if(over||down)c=c.brighter(.3f);
         if(!isEnabled())c=muted.withAlpha(.58f);
-        if(kind==lock){
-            padlock(g,getWidth()*.5f,getHeight()*.5f,c,on);
+        if(kind==mute){
+            const float x=getWidth()*.5f,y=getHeight()*.5f;
+            const auto colour=on?coral:tone;
+            auto fill=on?Colour(0xff40262b):Colour(0xff242d39);
+            panel(g,r,over||down?fill.brighter(.12f):fill,
+                  hasKeyboardFocus(true)||over?colour:on?coral.withAlpha(.56f):line,6);
+            g.setColour(colour);
+            juce::Path speaker;
+            speaker.startNewSubPath(x-9,y-3);
+            speaker.lineTo(x-5,y-3);speaker.lineTo(x,y-7);
+            speaker.lineTo(x,y+7);speaker.lineTo(x-5,y+3);
+            speaker.lineTo(x-9,y+3);speaker.closeSubPath();
+            g.fillPath(speaker);
+            if(on){
+                g.drawLine(x+3,y-3,x+9,y+3,1.9f);
+                g.drawLine(x+3,y+3,x+9,y-3,1.9f);
+            }else{
+                juce::Path waves;
+                for(float radius:{5.f,9.f})
+                    waves.addCentredArc(x-1,y,radius,radius,0.f,.85f,2.29f,true);
+                g.strokePath(waves,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            }
         }else if(kind==tab){
             if(on){g.setColour(mint);g.fillRect(r.removeFromBottom(2));}
             performance::text(g,r,getButtonText(),17,on?ink:c,juce::Justification::centred,on);
