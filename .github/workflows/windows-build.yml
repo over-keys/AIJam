@@ -1,9 +1,9 @@
-name: Windows CUDA compile check
+name: Build Windows VST3
 on:
   workflow_dispatch:
     inputs:
       accept_cuda_terms:
-        description: 'I have reviewed and accept the NVIDIA CUDA 12.9 Toolkit license for this build'
+        description: 'I have reviewed and accept the NVIDIA CUDA 12.9 Update 1 terms for this build and its downloadable VST3 candidate'
         type: boolean
         required: true
         default: false
@@ -11,28 +11,42 @@ permissions:
   contents: read
 jobs:
   compile:
-    if: inputs.accept_cuda_terms
+    if: inputs.accept_cuda_terms && github.repository == 'over-keys/AIJam' && github.ref_type == 'branch'
     runs-on: windows-2022
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
-      - name: Install NVIDIA CUDA 12.9 toolkit components
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install NVIDIA CUDA 12.9 Update 1 toolkit components
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'cuda_12.9.0_576.02_windows.exe'
-          curl.exe --fail --location --retry 3 --output $installer 'https://developer.download.nvidia.com/compute/cuda/12.9.0/local_installers/cuda_12.9.0_576.02_windows.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'cuda_12.9.1_576.57_windows.exe'
+          curl.exe --fail --location --retry 3 --output $installer 'https://developer.download.nvidia.com/compute/cuda/12.9.1/local_installers/cuda_12.9.1_576.57_windows.exe'
           if ($LASTEXITCODE -ne 0) { throw 'CUDA installer download failed' }
           $signature = Get-AuthenticodeSignature $installer
           if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'NVIDIA') { throw 'CUDA installer signature verification failed' }
           $p = Start-Process -FilePath $installer -ArgumentList '-s','nvcc_12.9','cudart_12.9','cublas_12.9','cublas_dev_12.9','cufft_12.9','cufft_dev_12.9','nvrtc_12.9','nvrtc_dev_12.9','visual_studio_integration_12.9' -PassThru -Wait
           if ($p.ExitCode -notin 0,3010) { throw "CUDA setup failed: $($p.ExitCode)" }
+          Remove-Item -LiteralPath $installer
           $cuda = "$env:ProgramFiles\NVIDIA GPU Computing Toolkit\CUDA\v12.9"
           if (!(Test-Path "$cuda\bin\nvcc.exe")) { throw 'CUDA compiler not found' }
           "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
-      - name: Compile standalone and VST3 (no artifact publication)
+      - name: Build both targets and package Windows VST3 only
         shell: cmd
         run: |
           for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
           where cl.exe || exit /b 1
-          pwsh -NoProfile -File build.ps1 -Target Both -Portable
+          pwsh -NoProfile -File build.ps1 -Target Both -Portable || exit /b 1
+          pwsh -NoProfile -File scripts\stage-vst3.ps1 || exit /b 1
+      - name: Save the VST3 ZIP and its checksum
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: Windows-VST3-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/AIJam-*-Windows-VST3.zip
+            dist/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

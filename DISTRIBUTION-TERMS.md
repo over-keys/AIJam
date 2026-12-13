@@ -12,7 +12,7 @@ The three bundled NVIDIA DLLs are licensed for access and use solely through AI 
 
 ## Microsoft runtime / Microsoft ランタイム
 
-Use the bundled Microsoft runtime only as part of AI Jam. Preserve Microsoft's notices and intellectual property rights. Except where applicable law or an independent licence from Microsoft expressly allows it, do not distribute, sublicense, modify, reverse engineer, decompile, or disassemble the runtime or bypass its technical limitations. Microsoft does not endorse or support AI Jam. [Community 2022 licence](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/) · [Microsoft REDIST list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
+Use the bundled Microsoft runtime only as part of AI Jam. Preserve Microsoft's notices and intellectual property rights. Except where applicable law or an independent licence from Microsoft expressly allows it, do not distribute, sublicense, modify, reverse engineer, decompile, or disassemble the runtime or bypass its technical limitations. Microsoft does not endorse or support AI Jam. [Microsoft REDIST list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
 
 同梱のMicrosoftランタイムはAI Jamの一部として使用し、Microsoftの権利表示と知的財産権を尊重してください。適用法またはMicrosoftの別途の許諾が明示的に認める場合を除き、ランタイムの配布・再許諾・改変、リバースエンジニアリング・逆コンパイル・逆アセンブル、技術的制限の回避を行わないでください。MicrosoftはAI Jamを推奨せず、サポートも提供しません。
 

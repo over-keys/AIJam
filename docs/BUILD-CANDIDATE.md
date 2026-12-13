@@ -1,6 +1,6 @@
 # Windows builds
 
-Use the Visual Studio Community 2022 x64 developer shell with the C++ tools, Windows SDK, CMake 3.24 or newer, Ninja, Git and CUDA 12.9 Update 1. From the project root:
+For the manual GitHub Actions build and promotion steps, see [Releasing](RELEASING.md). For a local build, use the Visual Studio 2022 x64 developer shell with the C++ tools, Windows SDK, CMake 3.24 or newer, Ninja, Git and CUDA 12.9 Update 1. From the project root:
 
 ```powershell
 .\build.ps1 -Target VST3
@@ -28,6 +28,6 @@ Use an engine with all three AI Jam patches. Configuration rejects a DLL without
   -CudaLicense $cudaEula -OutputDirectory $output
 ```
 
-`-Portable` uses SM75/86/89/120, the MRT3 engine with all three patches, non-native CPU settings, no cuDNN and the static MSVC runtime for the VST3. Pass the x64 REDIST root from Community 2022, the official `NVIDIA-CUDA-12.9.1-EULA.pdf` and a fresh output directory. Use the actual paths if you override any build or dependency directory.
+`-Portable` uses SM75/86/89/120, the MRT3 engine with all three patches, non-native CPU settings, no cuDNN and the static MSVC runtime for the VST3. Pass the x64 REDIST root from the active Visual Studio 2022 installation, the official `NVIDIA-CUDA-12.9.1-EULA.pdf` and a fresh output directory. Use the actual paths if you override any build or dependency directory.
 
 The packaging script checks the engine configuration, VST3/engine DLL hash, recursive PE imports and redistribution files. It produces the VST3 ZIP and `SHA256SUMS.txt`. See the [release checklist](RELEASING.md) for validation and publication.
