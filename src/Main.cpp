@@ -230,7 +230,7 @@ class MainComponent final : public juce::Component, public performance::Host,
             auto file=folder.getNonexistentChildFile("AI Jam "+juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S"),".wav",false);
             if(recorder.start(std::filesystem::u8path(file.getFullPathName().toStdString()),deviceRate)) {
                 lastRecording=file;recordingRate=deviceRate;
-                recordingStatus.setTooltip(file.getFullPathName());
+                recordingStatus.setDescription(file.getFullPathName());
             } else recordingError="Cannot start WAV recording";
         }
         updateRecordingUI(true);
@@ -296,7 +296,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         audio.setEnabled(idle);
         updateRecordingUI(armed()&&attached&&engine.ready.load());
         deviceName.setText(d?d->getName():juce::String("No audio device"),juce::dontSendNotification);
-        deviceName.setTooltip(description);
+        deviceName.setDescription(description);
         if(idle){
             const auto now=UiClock::now();
             if(now>=audioPollAt){
@@ -344,10 +344,10 @@ public:
         recordingStatus.setComponentID("Recording status");
         recordingStatus.setMinimumHorizontalScale(.85f);
         audio.onClick=[this]{openDeviceSettings();};
-        audio.setTooltip("Audio device and channels | Stop to change");
+        audio.setDescription("Audio device and channels | Stop to change");
         done.onClick=[this]{closeSettings();};
-        recordMix.setTooltip("Record original input + AI to Music/AI Jam. The input monitor does not affect recording.");
-        showRecording.setTooltip("Show the last WAV file.");
+        recordMix.setDescription("Record original input + AI to Music/AI Jam. The input monitor does not affect recording.");
+        showRecording.setDescription("Show the last WAV file.");
         recordMix.onClick=[this]{toggleRecording();};
         showRecording.onClick=[this]{if(lastRecording.existsAsFile())lastRecording.revealToUser();};
         panel=std::make_unique<PerformanceEditor>(*this);

@@ -11,7 +11,6 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     using View=jam::PerformanceState::View;
     performance::Host& p;
     performance::Look look;
-    juce::TooltipWindow hints{this,650};
     jam::PerformanceState state;
     juce::TextEditor path,prompt;
     StylePicker styles{prompt,true};
@@ -50,7 +49,6 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     void message(const juce::String& msg) {
         noticeUntil=juce::Time::getMillisecondCounterHiRes()+3600;
         notice.setText(msg,juce::dontSendNotification);
-        notice.setTooltip(msg);
         updateFooter();
     }
     void updateFooter(){
@@ -94,13 +92,13 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     static void showLevel(Action& button,const performance::Fader& fader,juce::Label& value) {
         value.setText(juce::String(fader.displayedLevel(),2),juce::dontSendNotification);
         if(!fader.isEnabled())
-            button.setTooltip("Unmute "+fader.getTitle()+" at "+juce::String(fader.getValue(),2));
+            button.setTitle("Unmute "+fader.getTitle()+" at "+juce::String(fader.getValue(),2));
     }
     void updateMix() {
         auto sync=[](Action& button,performance::Fader& fader,juce::Label& value,bool muted){
             button.setToggleState(muted,juce::dontSendNotification);
             fader.setEnabled(!muted);
-            if(!muted)button.setTooltip("Mute "+fader.getTitle());
+            if(!muted)button.setTitle("Mute "+fader.getTitle());
             showLevel(button,fader,value);
             tint(value,muted?performance::muted:button.tone);
         };
@@ -140,13 +138,10 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         prompt.setVisible(style);prompt.setReadOnly(busy);
         expand.setVisible(style&&!busy);
         expand.setToggleState(expanded,juce::dontSendNotification);
-        expand.setTooltip(expanded?"Collapse prompt":"Expand prompt");
-        expand.setTitle(expand.getTooltip());
+        expand.setTitle(expanded?"Collapse prompt":"Expand prompt");
         current.setText(styles.currentName(),juce::dontSendNotification);
-        current.setTooltip(styles.currentName());
         model.setVisible(!config);
         path.setVisible(config);path.setReadOnly(busy);
-        path.setTooltip(path.getText());
         browse.setVisible(config);browse.setEnabled(!busy);
         unload.setVisible(config);unload.setEnabled(!busy&&p.getEngine().retained.load());
         closeModel.setVisible(config);
@@ -229,7 +224,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         const auto settings=p.getSettings();
         auto& engine=p.getEngine();
         const auto file=settings.path.fromLastOccurrenceOf("\\",false,false).fromLastOccurrenceOf("/",false,false);
-        const auto report=jam::reportHeader()+"\n"+status.getTooltip()+"\n"+context.getText()+" | "+health.getButtonText()+
+        const auto report=jam::reportHeader()+"\n"+status.getDescription()+"\n"+context.getText()+" | "+health.getButtonText()+
             "\n"+p.timingReport()+
             "\nSelected model (filename hint): "+jam::modelFormat(file)+" | Parts: "+juce::String(jam::roleToken(settings.parts).data())+
             "\nTiming trim: "+juce::String(settings.trim,1)+" ms"+
@@ -284,7 +279,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             repaint(screen.withWidth(32));
         }
         status.setText(labelText,juce::dontSendNotification);
-        status.setTooltip(paused?"Host audio processing paused":msg);
+        status.setDescription(paused?"Host audio processing paused":msg);
         start.stopping=armed;
         start.setButtonText(armed?(ready?"Stop":"Cancel"):busy?"Wait":unsupported&&p.hasDeviceSettings()?"Audio...":!usableModel?"Model...":"Start");
         start.setEnabled(armed||(!busy&&(!unsupported||!usableModel||p.hasDeviceSettings())));
@@ -292,7 +287,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             auto problem=paused?juce::String("Host audio processing paused."):failure?msg:p.warning();
             if(problem.isEmpty()&&unsupported)problem=p.hasDeviceSettings()?"Select 44.1 or 48 kHz, input and stereo output.":"Set host to 44.1 or 48 kHz.";
             if(problem!=notice.getText()){
-                notice.setText(problem,juce::dontSendNotification);notice.setTooltip(problem);
+                notice.setText(problem,juce::dontSendNotification);
                 updateFooter();
             }
         }
@@ -308,7 +303,6 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         const bool measured=live&&loadMeter.level!=jam::LoadMeter::idle;
         health.colour(overload?coral:measured?(loadMeter.level==jam::LoadMeter::high?amber:mint):muted);
         health.setButtonText(!measured?"Diagnostics":juce::String(loadMeter.label())+"   "+juce::String(loadMeter.percent)+"%");
-        health.setTooltip("Diagnostics | Average processing time as a percentage of 40 ms");
         if(state.diagnosticsOpen)updateReadings();
         const bool showMeters=e.metersEnabled.load();
         meters.setToggleState(showMeters,juce::dontSendNotification);
@@ -365,7 +359,7 @@ public:
             addAndMakeVisible(b);
         }
         automatic.onClick=[this]{changeParts(0);};
-        automatic.setTooltip("Automatic parts | Click again to restore your selection");
+        automatic.setDescription("Automatic parts | Click again to restore your selection");
         prompt.setComponentID("Prompt");prompt.setTitle("Style prompt");
         prompt.setMultiLine(true,true);prompt.setReturnKeyStartsNewLine(true);
         prompt.setFont(juce::FontOptions(15.5f));prompt.setIndents(10,7);
@@ -379,21 +373,22 @@ public:
         path.setFont(juce::FontOptions(15.f));path.setIndents(9,8);
         path.setTitle("GGUF model");path.setTextToShowWhenEmpty("Choose a GGUF file",muted);
         path.onEscapeKey=[this]{state.modelOpen=false;refresh();};
-        path.onTextChange=[this]{path.setTooltip(path.getText());store();usableModel=p.validModel(p.getSettings());timerCallback();};
+        path.onTextChange=[this]{store();usableModel=p.validModel(p.getSettings());timerCallback();};
         styles.setComponentID("Presets");
         styles.onChange=[this]{store();};
         styles.onMessage=[this](const juce::String& msg){message(msg);};
         parameters.onClick=[this]{changeView(View::parameters);};
         styleTab.onClick=[this]{changeView(View::style);};
         resetDials.onClick=[this]{resetControls();};
-        resetDials.setTooltip("Reset unlocked parameters to defaults");
+        resetDials.setDescription("Reset unlocked parameters to defaults");
         model.onClick=[this]{state.modelOpen=true;refresh();path.moveCaretToEnd();};
         closeModel.onClick=[this]{state.modelOpen=false;refresh();};
-        closeModel.setTooltip("Close model settings");
+        closeModel.setTitle("Close model settings");
         expand.onClick=[this]{expanded=!expanded;refresh();prompt.grabKeyboardFocus();};
+        health.setDescription("Average processing time as a percentage of 40 ms");
         health.onClick=[this]{state.diagnosticsOpen=true;refresh();};
         closeStats.onClick=[this]{state.diagnosticsOpen=false;refresh();};
-        closeStats.setTooltip("Close diagnostics");
+        closeStats.setTitle("Close diagnostics");
         wet.setTitle("AI accompaniment");dry.setTitle("Original input");
         wet.setComponentID("wet");dry.setComponentID("dry");dry.input=true;
         wet.onValueChange=[this]{

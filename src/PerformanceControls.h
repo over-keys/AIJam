@@ -158,7 +158,7 @@ public:
             "How long to wait in silence before returning to standby",
             "Move the accompaniment earlier (-) or later (+)"
         };
-        setTooltip(juce::String(hints[index])+(isEnabled()?" | Double-click to reset":" | Stop to adjust"));
+        setDescription(juce::String(hints[index])+(isEnabled()?" | Double-click to reset":" | Stop to adjust"));
     }
     void setup(size_t i){
         index=i;
@@ -244,7 +244,7 @@ public:
         setComponentID("Level meters");
         setClickingTogglesState(true);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
-        setTooltip("Show or hide level meters");
+        setDescription("Show or hide level meters");
     }
     void setLevels(float input,float ai) {
         auto level=[](float v){return v<=.001f||!std::isfinite(v)?-601:juce::jlimit(-600,999,int(std::round(200*std::log10(v))));};

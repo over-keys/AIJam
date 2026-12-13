@@ -46,7 +46,7 @@ public:
             v.setSliderStyle(juce::Slider::LinearHorizontal);v.setTextBoxStyle(juce::Slider::TextBoxRight,true,48,24);
             v.setValue(settings.value(i),juce::dontSendNotification);
             v.setDoubleClickReturnValue(true,double(s.initial)/s.divisor);
-            v.setTooltip("Double-click to restore the default.");v.onValueChange=[this]{publish();};addAndMakeVisible(v);
+            v.setDescription("Double-click to restore the default.");v.onValueChange=[this]{publish();};addAndMakeVisible(v);
         }
         sensitivityLabel.setText("Sensitivity",juce::dontSendNotification);
         sensitivityLabel.setFont(juce::FontOptions(14.f));addAndMakeVisible(sensitivityLabel);
@@ -54,7 +54,7 @@ public:
         sensitivity.setTextBoxStyle(juce::Slider::TextBoxRight,true,48,24);
         sensitivity.setValue(settings.inputSensitivity,juce::dontSendNotification);
         sensitivity.setDoubleClickReturnValue(true,jam::defaultInputSensitivity);
-        sensitivity.setTooltip("Higher values detect quieter input. Default: 50.");
+        sensitivity.setDescription("Higher values detect quieter input. Default: 50.");
         sensitivity.onValueChange=[this]{publish();};addAndMakeVisible(sensitivity);
         timeoutLabel.setText("Silence timeout",juce::dontSendNotification);
         timeoutLabel.setFont(juce::FontOptions(14.f)); addAndMakeVisible(timeoutLabel);
@@ -63,7 +63,7 @@ public:
         timeout.setTextValueSuffix(" s");
         timeout.setValue(settings.silenceSeconds,juce::dontSendNotification);
         timeout.setDoubleClickReturnValue(true,jam::defaultSilenceSeconds);
-        timeout.setTooltip("Time before the 200 ms fade to standby.");
+        timeout.setDescription("Time before the 200 ms fade to standby.");
         timeout.onValueChange=[this]{publish();}; addAndMakeVisible(timeout);
         reset.onClick=[this]{
             for(size_t i=0;i<sliders.size();++i)sliders[i].setValue(jam::GenerationSettings{}.value(i),juce::dontSendNotification);

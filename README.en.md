@@ -24,7 +24,7 @@ The Windows ZIP is unsigned. Verify the official release and SHA-256 before usin
 1. Choose your audio interface in the host and start at **44.1 kHz or 48 kHz** with your usual buffer size. For dropouts, check the load indicator below before changing the buffer.
 2. Insert AI Jam as an effect on an audio track with instrument input monitoring enabled, or **after a virtual instrument’s audio output**. You can also play a recorded guitar clip in real time to test the effect.
 3. Select the file under **Model → Browse…**. Pick a **Style** or enter a **Prompt**. Only **Drums** is on initially.
-4. Start with **AI accompaniment** low. If you already monitor your instrument through another path, leave **Original input** muted. To monitor it here, hover over the speaker icon to check the level, then click to unmute.
+4. Start with **AI accompaniment** low. If you already monitor your instrument through another path, leave **Original input** muted. To monitor it here, click the speaker icon to unmute.
 5. Click **Start**. At **Waiting**, play your instrument or start playback. **Live** and audible accompaniment confirm that the effect is working. A longer pause returns the effect to waiting, and new input resumes accompaniment automatically.
 
 Send AI Jam’s output to your monitor or master, keeping it out of the effect’s own input. For SYNCROOM, see the [signal routing guide in the Japanese README](README.md#syncroomで一緒に演奏する).
@@ -42,7 +42,7 @@ Send AI Jam’s output to your monitor or master, keeping it out of the effect�
 
 Press **Esc** to collapse the expanded prompt or close Model or Diagnostics. Your prompt is preserved.
 
-**Start** opens **Parameters**. Hover over a knob for a description. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
+**Start** opens **Parameters**. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
 
 Use **Save** to name a preset. **Delete** removes user presets. Each preset stores just the name and prompt. Built-in styles are protected.
 

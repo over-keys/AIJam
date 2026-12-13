@@ -11,7 +11,7 @@ private:
 public:
     std::function<void()> onChange;
     RoleSelector(){
-        int i=1;for(auto* b:{&bass,&drums,&other}){addAndMakeVisible(*b);b->setExplicitFocusOrder(i++);b->setTooltip("Select one or more parts. All off = automatic part selection.");b->onClick=[this]{updateHint();if(onChange)onChange();};}
+        int i=1;for(auto* b:{&bass,&drums,&other}){addAndMakeVisible(*b);b->setExplicitFocusOrder(i++);b->setDescription("Select one or more parts. All off = automatic part selection.");b->onClick=[this]{updateHint();if(onChange)onChange();};}
         hint.setFont(juce::FontOptions(12.f));hint.setColour(juce::Label::textColourId,juce::Colour(0xff9fb0c1));addAndMakeVisible(hint);setMask(jam::defaultRoleMask);
     }
     juce::String token() const {auto s=jam::roleToken(bits());return juce::String::fromUTF8(s.data(),static_cast<int>(s.size()));}

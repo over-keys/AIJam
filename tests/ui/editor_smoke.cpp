@@ -120,7 +120,7 @@ void run(){
     require(!dial("dry").isEnabled()&&engine.inputMuted&&std::abs(dry->getValue()-.66f)<.001f,"mute retains level");
     dry->setValueNotifyingHost(.5f);
     require(process(.25f)==0.f&&level("Input level")=="0.00"&&
-            control<juce::Button>(*editor,"Mute original input").getTooltip().contains("0.50"),"muted automation");
+            control<juce::Button>(*editor,"Mute original input").getTooltip().isEmpty(),"muted automation");
     click("Mute original input");require(level("Input level")=="0.50","restore automated level");
     click("Mute original input");
     const auto wetBounds=dial("wet").getBounds();
@@ -161,7 +161,8 @@ void run(){
     click("Close diagnostics");
     prompt.setText(original);pump(35);
     click("Parameters");
-    require(dial("Style").getTooltip().contains("prompt")&&dial("Trim").getTooltip().contains("earlier"),"parameter hints");
+    require(dial("Style").getTooltip().isEmpty()&&dial("Trim").getTooltip().isEmpty()&&
+            dial("Style").getDescription().contains("prompt"),"accessible knobs without popups");
     dial("Trim").setValue(12,juce::sendNotificationSync);
     require(p->getSettings().trim==12,"trim edit");
     snapshot(*editor,"parameters");click("Style tab");
