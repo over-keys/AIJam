@@ -9,7 +9,7 @@ The Windows ZIP is unsigned. Verify the official release and SHA-256 before usin
 ## 1. What you need
 
 - **Windows 11 x64** and a 64-bit DAW or live host that supports VST3 effects.
-- **NVIDIA GeForce RTX 20/30/40/50-series GPU**. Use **driver 576.57 or later** as a starting point. The ZIP includes GPU code for these series. Hardware tests were run on an RTX 5070. Model fit and real-time performance depend on your GPU. [NVIDIA driver information](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
+- **NVIDIA GeForce RTX 20/30/40/50-series GPU**. Use **driver 576.57 or later** as a starting point. The ZIP includes GPU code for these series. We tested v0.2.0 on an RTX 5070. Model fit and real-time performance depend on your GPU. [NVIDIA driver information](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
 - **Free disk space** for the extracted ZIP and model. The Q8 model is about 3.6 GB and F16 about 5.7 GB. The ZIP includes the CUDA and Microsoft runtimes it uses. Visual Studio, CMake, Python, and the CUDA Toolkit are unnecessary. [Model publisher](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
 
 ## 2. Install the effect and get a model
@@ -105,14 +105,14 @@ Starting in v0.2.0, **Stable 40%** means generating 40 ms of accompaniment takes
 
 ## What has been tested
 
-The repository also contains source code for an experimental standalone version. Only the VST3 binary is officially distributed. Building or distributing the standalone version requires compliance with the applicable AI Jam, JUCE, Steinberg ASIO and NVIDIA CUDA licence terms.
-
-The v0.2.1 candidate shares the performance editor between VST3 and Standalone. Both interfaces were tested on Linux using simulated inference. Windows hardware validation is pending for this candidate.
+**v0.2.5** passed automated core tests on Windows and Linux. On Linux, we used simulated inference to verify muting and settings recall in both VST3 and Standalone. We also tested host automation with the VST3 editor closed.
 
 Version 0.2.0 was tested on Windows 11 x64 with an RTX 5070 and Q8 in a dedicated VST3 host at 44.1 and 48 kHz, with 256-sample buffers. We verified live changes to parts, knobs, and faders, recovery after silence, and continued playback while closing and reopening the editor.
 
 End-to-end testing in SONAR and Gig Performer / SYNCROOM and hardware testing on other GPU series are pending.
 
 ## Licensing
+
+The repository also contains source code for an experimental standalone version. Only the VST3 binary is officially distributed. Building or distributing the standalone version requires compliance with the applicable AI Jam, JUCE, Steinberg ASIO and NVIDIA CUDA licence terms.
 
 The AI Jam Windows VST3 binary is free to use. This distribution uses JUCE 8.0.12 under the JUCE 8 Starter terms. The bundled CUDA runtime is subject to NVIDIA's terms. The licence for AI Jam-owned code, third-party credits and runtime conditions are in their respective documents. [LICENSE](LICENSE) · [NOTICE](NOTICE.md) · [Distribution terms](DISTRIBUTION-TERMS.md)

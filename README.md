@@ -9,7 +9,7 @@ Windows配布ZIPは未署名です。GitHubの公式リリースとSHA-256を確
 ## 1. 用意するもの
 
 - **Windows 11 x64** と、64ビットのVST3対応DAWまたはライブホスト。
-- **NVIDIA GeForce RTX 20／30／40／50シリーズ**。ドライバーは **576.57以降を目安**にしてください。配布ZIPには各世代向けのGPUコードを収録しています。実機検証はRTX 5070で行いました。GPUによって使えるモデルやリアルタイム性能は異なります。 [NVIDIAのドライバー情報](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
+- **NVIDIA GeForce RTX 20／30／40／50シリーズ**。ドライバーは **576.57以降を目安**にしてください。配布ZIPには各世代向けのGPUコードを収録しています。v0.2.0の実機検証にはRTX 5070を使用しました。GPUによって使えるモデルやリアルタイム性能は異なります。 [NVIDIAのドライバー情報](https://docs.nvidia.com/cuda/archive/12.9.1/cuda-toolkit-release-notes/index.html#cuda-driver)
 - **ZIPの展開先とモデルの空き容量**。モデル本体はQ8が約3.6 GB、F16が約5.7 GBです。CUDAとMicrosoftのランタイムはZIPに同梱されているため、Visual Studio、CMake、Python、CUDA Toolkitの導入は不要です。 [モデル配布元](https://huggingface.co/audio-cpp/Magenta-RealTime-3-GGUF)
 
 ## 2. プラグインとモデルを入れる
@@ -122,7 +122,7 @@ v0.2.0から、演奏中に **Stable 40%** のように表示します。40 ms�
 
 ## 動作確認の範囲
 
-v0.2.1候補はVST3とStandaloneの演奏画面を共通化しました。Linuxで模擬推論を使った両画面のテストを行いました。Windowsでの実機確認はこれからです。
+**v0.2.5** はWindowsとLinuxでコア機能の自動テストに合格しました。Linuxでは模擬推論を使い、VST3とStandaloneのミュート操作と設定の復元、VST3の画面を閉じた状態でのDAWからの操作も確認しました。
 
 v0.2.0は、Windows 11 x64／RTX 5070で、検証用VST3ホストとQ8モデルを使って44.1 kHz・48 kHz／256 samplesで確認しました。演奏中のパート・ノブ・フェーダー操作、無音待機からの復帰、エディターを閉じてから再表示しても演奏が続くことを確認しています。
 
