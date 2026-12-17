@@ -56,7 +56,7 @@ Click either speaker icon to mute that channel. Both levels start at **0.80**. O
 | **Temperature** | Controls variation. Higher values can produce more variation. |
 | **Top-K** | Limits the pool of choices at each generation step. Lower values narrow the pool. |
 | **Sensitivity** | Sets the detection threshold from −80 to −20 dBFS (default −60 dBFS). Turn left to ignore room noise or right to pick up quieter playing. |
-| **Silence** | Keep playing for 1–10 seconds after input falls below the threshold (default 4), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
+| **Silence** | Keep playing for 1.0–10.0 seconds after input falls below the threshold (0.1-second steps, default 4.0), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
 | **Reset** | One click resets enabled knobs. Parts, mix levels and any locked Trim value are preserved. |
 
 **Setting sensitivity**  Open **Parameters** with the meters on to check your input before pressing **Start**. Drag the line right to ignore quieter sounds or left to pick them up. Adjust the knob so the green dot below it stays dark for room noise and lights up for the softest notes you want to detect. The bars show peaks. Detection uses 40 ms RMS windows, so a brief peak can cross the line without lighting the dot.

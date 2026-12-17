@@ -167,11 +167,13 @@ void run(){
     require(!recording.isVisible()&&control<juce::Label>(*app,"Device name").isShowing()&&
             button("Show file").isEnabled(),"restore device name after saving");
     click("Auto");
+    dial("Silence").setValue(3.1,juce::sendNotificationSync);
     dial("Sensitivity").setValue(-50,juce::sendNotificationSync);
     app.reset();
     open();
     require(app->getSettings().generation.inputSensitivity==-50&&
             control<performance::PeakMeters>(*app,"Level meters").threshold()==-20.,"stored extended sensitivity");
+    require(app->getSettings().generation.silenceSeconds==3.1,"fractional hold restored");
     require(button("Auto").getToggleState(),"Auto survived restart");
     click("Auto");
     require(button("Mute original input").getToggleState()&&button("Mute AI accompaniment").getToggleState()&&app->getSettings().trim==12&&app->getSettings().parts==3,"settings");

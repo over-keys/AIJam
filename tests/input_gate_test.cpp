@@ -34,10 +34,12 @@ int main(){
     assert(gate.update(0).generate&&gate.detections()==previous+1);
     assert(jam::normaliseSilenceSeconds(-10)==1 && jam::normaliseSilenceSeconds(100)==10);
     assert(jam::normaliseSilenceSeconds(NAN)==4);
-    for(int seconds:{1,4,10}){
+    for(int tenths=10;tenths<=100;++tenths){
+        const double seconds=tenths/10.0;
+        assert(jam::normaliseSilenceSeconds(float(seconds))==seconds);
         gate.reset();gate.setSilenceTimeout(seconds);
         assert(gate.update(1.).first);
-        for(int i=0;i<25*seconds;++i)assert(gate.update(0).fadeTo==5);
+        for(int i=0;i*40<tenths*100;++i)assert(gate.update(0).fadeTo==5);
         assert(gate.update(0).fadeTo==4);
         gate.setSilenceTimeout(10); // never strand the fade at reduced volume
         for(int i=3;i>=0;--i)assert(gate.update(0).fadeTo==i);
