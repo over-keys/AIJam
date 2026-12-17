@@ -9,7 +9,7 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
-$version = '0.2.8'
+$version = '0.2.9'
 $dumpbin = (Get-Command dumpbin.exe -ErrorAction Stop).Source
 $cache = Get-Content -Raw -LiteralPath (Join-Path $EngineBuild 'CMakeCache.txt')
 $settings = @(
