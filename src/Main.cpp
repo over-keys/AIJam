@@ -218,7 +218,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         recordingStatus.setText(text,juce::dontSendNotification);
         recordingStatus.setVisible(!configuring&&text.isNotEmpty());
         deviceName.setVisible(!configuring&&text.isEmpty());
-        const auto buttonColour=recording?juce::Colour(0xffb94c54):juce::Colour(0xff242d39);
+        const auto buttonColour=recording?juce::Colour(0xffb94c54):performance::controlFill;
         if(recordMix.findColour(juce::TextButton::buttonColourId)!=buttonColour)recordMix.setColour(juce::TextButton::buttonColourId,buttonColour);
     }
     void toggleRecording() {
@@ -377,7 +377,7 @@ public:
     }
     void resized() override {
         auto area=getLocalBounds();
-        auto row=area.removeFromBottom(60).reduced(22,13);
+        auto row=area.removeFromBottom(60).reduced(PerformanceEditor::sideMargin(getWidth()),13);
         panel->setBounds(area);
         audio.setBounds(row.removeFromLeft(76));row.removeFromLeft(10);
         showRecording.setBounds(row.removeFromRight(90));row.removeFromRight(8);

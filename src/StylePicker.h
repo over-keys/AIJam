@@ -138,6 +138,8 @@ public:
         if(compact){
             combo.setComponentID("Style list");name.setComponentID("Preset name");
             save.setComponentID("Save");remove.setComponentID("Delete");
+            name.setFont(juce::FontOptions(16.f));
+            name.setIndents(10,0);
             name.setVisible(false);
             name.onEscapeKey=[this]{nameMode(false);};
             name.onReturnKey=[this]{saveStyle();};

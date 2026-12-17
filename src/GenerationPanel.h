@@ -18,7 +18,7 @@ inline jam::GenerationSettings readGeneration(const juce::XmlElement& xml) {
 inline juce::String generationSummary(const jam::GenerationSettings& g) {
     juce::String result;
     for(size_t i=0;i<jam::generationSpecs.size();++i){if(i)result+=" | ";result+=juce::String(jam::generationSpecs[i].label)+": "+juce::String(g.option(i));}
-    return result+" | Sensitivity: "+juce::String(jam::thresholdDbFS(g.inputSensitivity),1)+" dBFS RMS | Silence: "+juce::String(g.silenceSeconds)+" s";
+    return result+" | Sensitivity: "+juce::String(jam::thresholdDbFS(g.inputSensitivity),1)+" dBFS RMS | Silence: "+juce::String(g.silenceSeconds,1)+" s";
 }
 class GenerationPanel final : public juce::Component {
     class CenteredSlider final : public juce::Slider {
@@ -60,7 +60,7 @@ public:
         sensitivity.onValueChange=[this]{publish();};addAndMakeVisible(sensitivity);
         timeoutLabel.setText("Silence timeout",juce::dontSendNotification);
         timeoutLabel.setFont(juce::FontOptions(14.f)); addAndMakeVisible(timeoutLabel);
-        timeout.setRange(1,10,1); timeout.setSliderStyle(juce::Slider::LinearHorizontal);
+        timeout.setRange(1,10,0.1); timeout.setSliderStyle(juce::Slider::LinearHorizontal);
         timeout.setTextBoxStyle(juce::Slider::TextBoxRight,true,48,24);
         timeout.setTextValueSuffix(" s");
         timeout.setValue(settings.silenceSeconds,juce::dontSendNotification);

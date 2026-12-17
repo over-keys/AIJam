@@ -93,7 +93,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         jam::GenerationSettings g;
         for(size_t i=0;i<5;++i)g.set(i,dials[i].getValue());
         g.inputSensitivity=(int)dials[5].getValue();
-        g.silenceSeconds=(int)dials[6].getValue();
+        g.silenceSeconds=jam::normaliseSilenceSeconds(dials[6].getValue());
         if(p.setSettings({path.getText(),prompt.getText(),state.parts,dials[7].getValue(),g})){
             seen=p.revision();
             p.settingsChanged();
@@ -115,6 +115,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         auto& e=p.getEngine();
         sync(aiMute,wet,wetValue,e.aiMuted.load());
         sync(inputMute,dry,dryValue,e.inputMuted.load());
+        repaint(right);
     }
     void resetControls() {
         auto* a=p.automation();
@@ -333,6 +334,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     }
 public:
     static constexpr int defaultWidth=748,defaultHeight=649;
+    static constexpr int sideMargin(int width){return width<690?18:24;}
     juce::Slider& liveDial(size_t i){return dials.at(i);}
     juce::Slider& wetSlider(){return wet;}
     juce::Slider& drySlider(){return dry;}
@@ -392,7 +394,7 @@ public:
         automatic.setDescription("Automatic parts | Click again to restore your selection");
         prompt.setComponentID("Prompt");prompt.setTitle("Style prompt");
         prompt.setMultiLine(true,true);prompt.setReturnKeyStartsNewLine(true);
-        prompt.setFont(juce::FontOptions(15.5f));prompt.setIndents(10,7);
+        prompt.setFont(juce::FontOptions(16.f));prompt.setIndents(10,9);
         prompt.setBorder(juce::BorderSize<int>(2,2,2,37));
         prompt.onEscapeKey=[this]{
             if(expanded){expanded=false;refresh();}
@@ -458,7 +460,7 @@ public:
     void resized() override {
         const int extra=getHeight()-defaultHeight;
         const bool compact=getWidth()<690;
-        auto area=getLocalBounds().reduced(compact?18:24,0);
+        auto area=getLocalBounds().reduced(sideMargin(getWidth()),0);
         auto head=area.removeFromTop(57+extra/12);
         head.removeFromLeft(135);
         model.setBounds(head.withTrimmedLeft(head.getWidth()-74).withSizeKeepingCentre(74,34));
@@ -488,7 +490,7 @@ public:
         auto bar=screen.reduced(18,0);
         start.setBounds(bar.removeFromRight(compact?112:126).withSizeKeepingCentre(compact?112:126,52+extra/20));
         bar.removeFromLeft(18);
-        status.setBounds(bar.removeFromLeft(compact?102:118));
+        status.setBounds(bar.removeFromLeft(compact?96:106));
         meters.setBounds(bar.reduced(compact?8:14,0));
 
         auto tabs=area.removeFromTop(50+extra/12).withTrimmedTop(8);
@@ -504,7 +506,7 @@ public:
         expand.setBounds(field.getRight()-36,field.getY()+4,32,32);
 
         const int ends[]={0,3,5,7,8};
-        auto box=strip.expanded(10,0);
+        const auto box=strip;
         for(int j=0;j<4;++j){
             const int a=ends[j],b=ends[j+1];
             auto edge=[&](int i){return box.getX()+i*box.getWidth()/8;};
@@ -514,21 +516,23 @@ public:
 
         area.removeFromTop(30+extra/14);area.removeFromBottom(17+extra/16);
         left=area.removeFromLeft(area.getWidth()*35/100);
-        right=area.withTrimmedLeft(compact?36:52);
+        right=area.withTrimmedLeft(compact?32:44);
         auto pads=left;
-        automatic.setBounds(pads.removeFromTop(30).removeFromRight(60));pads.removeFromTop(10);
+        automatic.setBounds(pads.removeFromTop(30).removeFromRight(68));pads.removeFromTop(10);
         const int gap=8;
         const int padHeight=(pads.getHeight()-2*gap)/3;
         for(auto& b:parts){b.setBounds(pads.removeFromTop(padHeight));pads.removeFromTop(gap);}
-        auto mix=right.withTrimmedTop(40);
+        auto mix=right.withTrimmedTop(40).withBottom(parts.back().getBottom());
         auto fader=[&](performance::Fader& control,juce::Label& value,Rect r){
-            auto block=r.withSizeKeepingCentre(r.getWidth(),juce::jmin(80,r.getHeight()));
-            auto row=block.removeFromTop(28);
+            auto block=r.withSizeKeepingCentre(r.getWidth(),juce::jmin(80+extra/10,r.getHeight()));
+            auto row=block.removeFromTop(32);
             value.setBounds(row.removeFromRight(58));
-            (control.input?inputMute:aiMute).setBounds(row.removeFromLeft(38));
+            (control.input?inputMute:aiMute).setBounds(row.removeFromLeft(42));
             control.setBounds(block);
         };
-        fader(wet,wetValue,mix.removeFromTop(mix.getHeight()/2));fader(dry,dryValue,mix);
+        fader(wet,wetValue,mix.removeFromTop((mix.getHeight()-gap)/2));
+        mix.removeFromTop(gap);
+        fader(dry,dryValue,mix);
     }
     void paint(juce::Graphics& g)override {
         using namespace performance;
@@ -538,7 +542,7 @@ public:
         const int lengths[]={8,17,26,12,22,10};
         for(int i=0;i<6;++i)g.fillRoundedRectangle(x+5.5f*i,titleY-lengths[i]*.5f,3.2f,float(lengths[i]),1.6f);
         text(g,{x+40,titleY-18,90,36},"AI Jam",26,ink,juce::Justification::centredLeft,true);
-        auto heading=[&](Rect r,const juce::String& s){text(g,r,s,13,muted,juce::Justification::centredLeft,true);};
+        auto heading=[&](Rect r,const juce::String& s){text(g,r,s,14,muted,juce::Justification::centredLeft,true);};
         if(state.modelOpen){
             g.setColour(line);g.fillRect(modelLabel.getX(),modelLabel.getY(),1,modelLabel.getHeight());
             heading(modelLabel.withTrimmedLeft(12),"MODEL");
@@ -556,12 +560,12 @@ public:
         }
         if(state.view==View::style){
             if(!expanded)heading(strip.withHeight(styles.getHeight()),"PRESET");
-            heading({x,prompt.getY(),76,30},"PROMPT");
+            heading({x,prompt.getY(),76,38},"PROMPT");
         }else{
             const int first[]={0,3,5,7};
             for(int i=0;i<4;++i){
-                if(i){g.setColour(line);g.fillRect(headings[i].getX(),strip.getY(),1,strip.getHeight());}
-                text(g,headings[i],jam::dialSpec(first[i]).group,13,muted,juce::Justification::centred,true);
+                if(i){g.setColour(line);g.fillRect(headings[i].getX(),strip.getY(),1,strip.getHeight()-20);}
+                text(g,headings[i],jam::dialSpec(first[i]).group,14,muted,juce::Justification::centred,true);
             }
         }
         if(expanded)return;
@@ -570,7 +574,7 @@ public:
         g.fillRect((left.getRight()+right.getX())/2,left.getY(),1,left.getHeight());
         heading(left.withHeight(30),"PARTS");heading(right.withHeight(30),"OUTPUT MIX");
         auto mixLabel=[&](const Action& button,const juce::Label& value,const char* title){
-            text(g,{button.getRight()+10,button.getY(),value.getX()-button.getRight()-16,button.getHeight()},title,17,ink);
+            text(g,{button.getRight()+10,button.getY(),value.getX()-button.getRight()-16,button.getHeight()},title,18,button.getToggleState()?muted:ink);
         };
         mixLabel(aiMute,wetValue,"AI accompaniment");
         mixLabel(inputMute,dryValue,"Original input");

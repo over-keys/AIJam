@@ -12,8 +12,11 @@ inline constexpr int minInputSensitivity=-50;
 inline constexpr int defaultInputSensitivity=50;
 inline constexpr int maxInputSensitivity=100;
 inline constexpr int defaultSilenceSeconds=4;
-inline int normaliseSilenceSeconds(double seconds) noexcept {
-    return std::isfinite(seconds) ? static_cast<int>(std::lround(std::clamp(seconds,1.0,10.0))) : defaultSilenceSeconds;
+inline int silenceTenths(double seconds) noexcept {
+    return std::isfinite(seconds) ? static_cast<int>(std::lround(std::clamp(seconds,1.0,10.0)*10)) : defaultSilenceSeconds*10;
+}
+inline double normaliseSilenceSeconds(double seconds) noexcept {
+    return silenceTenths(seconds)/10.0;
 }
 inline int normaliseInputSensitivity(double value) noexcept {
     return std::isfinite(value) ? static_cast<int>(std::lround(std::clamp(value,double(minInputSensitivity),double(maxInputSensitivity)))) : defaultInputSensitivity;
@@ -61,8 +64,9 @@ public:
         return true;
     }
     static constexpr int holdBlocks=defaultSilenceSeconds*25, fadeBlocks=5;
-    void setSilenceTimeout(int seconds) noexcept {
-        hold.store(normaliseSilenceSeconds(seconds)*25,std::memory_order_relaxed);
+    void setSilenceTimeout(double seconds) noexcept {
+        // Round up to a 40 ms frame so the fade never starts early.
+        hold.store((silenceTenths(seconds)*5+1)/2,std::memory_order_relaxed);
     }
     void reset() noexcept { quiet=0; level=fadeBlocks; playing=false; fading=false; }
     GateDecision update(double meanSquare) noexcept {

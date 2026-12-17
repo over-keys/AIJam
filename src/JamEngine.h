@@ -308,7 +308,7 @@ public:
         return true;
     }
     // Non-audio caller: update the gate threshold without touching its audio-thread state.
-    void setSilenceTimeout(int seconds) noexcept { inputGate.setSilenceTimeout(seconds); }
+    void setSilenceTimeout(double seconds) noexcept { inputGate.setSilenceTimeout(seconds); }
     void setInputSensitivity(int sensitivity) noexcept { inputGate.setSensitivity(sensitivity); }
     unsigned inputDetections() const noexcept { return inputGate.detections(); }
     void resetInputPreview() noexcept { restartPreview.store(true,std::memory_order_relaxed); }

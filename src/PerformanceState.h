@@ -54,7 +54,7 @@ inline DialSpec dialSpec(size_t i) {
         return {i < 3 ? "GUIDANCE" : "SAMPLING", names[i], s.min/d, s.max/d, s.step/d, s.initial/d};
     }
     if (i == 5) return {"INPUT","Sensitivity",minInputSensitivity,maxInputSensitivity,1,defaultInputSensitivity};
-    if (i == 6) return {"INPUT","Silence",1,10,1,defaultSilenceSeconds};
+    if (i == 6) return {"INPUT","Silence",1,10,0.1,defaultSilenceSeconds};
     return {"TIMING","Trim",-80,80,1,0};
 }
 }

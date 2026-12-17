@@ -117,6 +117,7 @@ public:
                         return float(jam::sensitivityForDbFS(text.getDoubleValue()));
                     });
             }
+            if(i==6)attributes=attributes.withStringFromValueFunction([](float value,int){return juce::String(value,1);});
             auto name=i<5?jam::generationSpecs[i].label:i==5?"Input sensitivity":"Silence timeout";
             p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{dialIds[i],2},name,range,float(d.initial),attributes));
         }

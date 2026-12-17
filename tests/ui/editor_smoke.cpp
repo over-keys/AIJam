@@ -313,12 +313,17 @@ void run(){
     click("Mute original input");
     click("Start");pump(340);require(p->runtime.engine.finished,"stop");
     require(control<juce::TextEditor>(*editor,"Prompt").isVisible(),"restore editor");
+    auto* silence=parameter("silence");
+    silence->setValueNotifyingHost(silence->getValueForText("2.7"));
+    require(silence->getText(silence->getValue(),8)=="2.7"&&p->getSettings().generation.silenceSeconds==2.7,"fractional DAW hold");
     juce::MemoryBlock current;
     sensitivity->setValueNotifyingHost(0.f);
     p->getStateInformation(current);
+    silence->setValueNotifyingHost(silence->getDefaultValue());
     sensitivity->setValueNotifyingHost(.5f);
     inputMute->setValueNotifyingHost(0.f);aiMute->setValueNotifyingHost(0.f);
     p->setStateInformation(current.getData(),(int)current.getSize());
+    require(p->getSettings().generation.silenceSeconds==2.7,"fractional hold restored");
     require(p->getSettings().generation.inputSensitivity==-50,"extended sensitivity state");
     sensitivity->setValueNotifyingHost(.5f);
     require(engine.aiMuted&&engine.inputMuted&&p->getSettings().trim==12&&p->getSettings().parts==3,"state round trip");
