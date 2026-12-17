@@ -18,7 +18,7 @@ inline jam::GenerationSettings readGeneration(const juce::XmlElement& xml) {
 inline juce::String generationSummary(const jam::GenerationSettings& g) {
     juce::String result;
     for(size_t i=0;i<jam::generationSpecs.size();++i){if(i)result+=" | ";result+=juce::String(jam::generationSpecs[i].label)+": "+juce::String(g.option(i));}
-    return result+" | Sensitivity: "+juce::String(g.inputSensitivity)+" | Silence: "+juce::String(g.silenceSeconds)+" s";
+    return result+" | Sensitivity: "+juce::String(jam::thresholdDbFS(g.inputSensitivity),1)+" dBFS RMS | Silence: "+juce::String(g.silenceSeconds)+" s";
 }
 class GenerationPanel final : public juce::Component {
     class CenteredSlider final : public juce::Slider {
@@ -48,13 +48,15 @@ public:
             v.setDoubleClickReturnValue(true,double(s.initial)/s.divisor);
             v.setDescription("Double-click to restore the default.");v.onValueChange=[this]{publish();};addAndMakeVisible(v);
         }
-        sensitivityLabel.setText("Sensitivity",juce::dontSendNotification);
+        sensitivityLabel.setText("Sensitivity (dBFS)",juce::dontSendNotification);
         sensitivityLabel.setFont(juce::FontOptions(14.f));addAndMakeVisible(sensitivityLabel);
-        sensitivity.setRange(0,100,1);sensitivity.setSliderStyle(juce::Slider::LinearHorizontal);
+        sensitivity.setRange(jam::minInputSensitivity,jam::maxInputSensitivity,1);sensitivity.setSliderStyle(juce::Slider::LinearHorizontal);
+        sensitivity.textFromValueFunction=[](double v){return juce::String(jam::thresholdDbFS(jam::normaliseInputSensitivity(v)),1);};
+        sensitivity.valueFromTextFunction=[](const juce::String& t){return double(jam::sensitivityForDbFS(t.getDoubleValue()));};
         sensitivity.setTextBoxStyle(juce::Slider::TextBoxRight,true,48,24);
         sensitivity.setValue(settings.inputSensitivity,juce::dontSendNotification);
         sensitivity.setDoubleClickReturnValue(true,jam::defaultInputSensitivity);
-        sensitivity.setDescription("Higher values detect quieter input. Default: 50.");
+        sensitivity.setDescription("Lower thresholds detect quieter input. Default -60 dBFS RMS.");
         sensitivity.onValueChange=[this]{publish();};addAndMakeVisible(sensitivity);
         timeoutLabel.setText("Silence timeout",juce::dontSendNotification);
         timeoutLabel.setFont(juce::FontOptions(14.f)); addAndMakeVisible(timeoutLabel);

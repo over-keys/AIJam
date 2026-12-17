@@ -12,6 +12,25 @@ template<class T> T& control(juce::Component& editor,const char* id) {
     require(child!=nullptr,id);
     return *child;
 }
+void checkThresholdDrag(juce::Component& editor,juce::Slider& dial){
+    auto& meter=control<performance::PeakMeters>(editor,"Level meters");
+    const int width=meter.getWidth()-69, x=24+juce::roundToInt(width*.25), y=(meter.getHeight()-60)/2+9;
+    auto* handle=meter.getComponentAt(x,y);
+    require(handle&&handle!=&meter&&meter.getComponentAt(x+6,y)==handle&&
+            meter.getComponentAt(x+7,y)==&meter&&meter.getComponentAt(x,y+22)==&meter,"IN marker hit area");
+    const auto time=juce::Time::getCurrentTime();
+    const juce::MouseEvent down(juce::Desktop::getInstance().getMainMouseSource(),{6,11},
+        juce::ModifierKeys::leftButtonModifier,0,0,0,0,0,handle,handle,time,{6,11},time,1,false);
+    handle->mouseDown(down);
+    handle->mouseDrag(down.withNewPosition(juce::Point<float>{float(width+6),11.f}));
+    require(meter.threshold()==-20&&dial.getValue()==-50,"drag right clamps to -20");
+    handle->mouseDrag(down.withNewPosition(juce::Point<float>{float(6-width),11.f}));
+    require(meter.threshold()==-80&&dial.getValue()==100,"drag left clamps to -80");
+    handle->mouseUp(down);
+    require(meter.getToggleState(),"drag preserves metering");
+    handle->mouseDoubleClick(down);
+    require(meter.threshold()==-60&&dial.getValue()==50&&meter.getToggleState(),"double-click resets threshold");
+}
 void snapshot(juce::Component& editor,const juce::String& name){
     auto dir=juce::SystemStats::getEnvironmentVariable("AIJAM_SNAPSHOTS",{});
     if(dir.isEmpty())return;

@@ -36,13 +36,13 @@ Send AI Jam’s output to your monitor or master, keeping it out of the effect�
 | **Model** | Select the Q8 or F16 model file in the top right. |
 | **Style / Prompt** | Pick a preset or describe the feel and instrumentation you want. Use the arrows in the prompt field to expand or collapse it. |
 | **Parts** | Select Bass, Drums, or Other. New settings start with **Drums only**. Turn them all off for automatic part selection. |
-| **IN / AI** | Check **IN** before pressing **Start** to see whether audio is reaching AI Jam. Click the meters to stop peak measurement and hide the levels. Click the centre icon to resume. Volume and recording are unaffected. |
+| **IN / AI** | Check **IN** before pressing **Start** to see whether audio is reaching AI Jam. Drag the blue line on **IN** in either view to adjust sensitivity. Double-click the line to reset to −60 dBFS. Click elsewhere on the meters to stop peak measurement and hide the levels. Click the centre icon to resume. Volume and recording are unaffected. |
 | **AI accompaniment / Original input** | Set the accompaniment and original input levels independently. |
 | **Parameters → Trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
 
 Press **Esc** to collapse the expanded prompt or close Model or Diagnostics. Your prompt is preserved.
 
-**Start** opens **Parameters**. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection. Press **Stop** before changing Style, Prompt, Model or Trim.
+**Start** opens **Parameters**. While waiting or playing, you can adjust Parts and all seven knobs other than Trim. Parts guide upcoming generation. Click **Auto** again to recall the last manual selection, even after closing the editor or reopening a project saved in Auto. Press **Stop** before changing Style, Prompt, Model or Trim.
 
 Use **Save** to name a preset. **Delete** removes user presets. Each preset stores just the name and prompt. Built-in styles are protected.
 
@@ -55,9 +55,11 @@ Click either speaker icon to mute that channel. Both levels start at **0.80**. O
 | **Role guidance** | Sets how strongly the selected AI parts influence the accompaniment. |
 | **Temperature** | Controls variation. Higher values can produce more variation. |
 | **Top-K** | Limits the pool of choices at each generation step. Lower values narrow the pool. |
-| **Sensitivity** | Controls how readily AI Jam detects playing, from 0 to 100 (default 50). Raise it for quiet input or lower it to reduce triggering from speech and room noise. |
+| **Sensitivity** | Sets the detection threshold from −80 to −20 dBFS (default −60 dBFS). Turn left to ignore room noise or right to pick up quieter playing. |
 | **Silence** | Keep playing for 1–10 seconds after input falls below the threshold (default 4), then fade out over 200 ms. Use a short hold for practice or a longer one for rests. |
 | **Reset** | One click resets enabled knobs. Parts, mix levels and any locked Trim value are preserved. |
+
+**Setting sensitivity**  Open **Parameters** with the meters on to check your input before pressing **Start**. Drag the line right to ignore quieter sounds or left to pick them up. Adjust the knob so the green dot below it stays dark for room noise and lights up for the softest notes you want to detect. The bars show peaks. Detection uses 40 ms RMS windows, so a brief peak can cross the line without lighting the dot.
 
 ## DAW automation (VST3)
 
@@ -67,6 +69,8 @@ All 15 parameters work with the editor closed.
 - Adjust **AI level**, **Input level**, **AI mute** and **Input mute** independently.
 - **Bass**, **Drums** and **Other** guide upcoming generation. Turning all three off selects **Auto**. Use **AI mute** to silence the accompaniment.
 - **Style guidance**, **Audio guidance**, **Role guidance**, **Temperature**, **Top-K**, **Input sensitivity** and **Silence timeout** correspond to the seven live knobs.
+
+Saved plugin settings from v0.2.7 and earlier retain their thresholds. If your DAW or controller sends normalized **Input sensitivity** positions below 50%, check those assignments after upgrading. The previous minimum of −40 dBFS is now at 25%.
 
 Projects open stopped. The session runs independently of the DAW transport and starts when the host sends an On value for **Start / Stop**. Starting, stopping and changing generation settings are not sample-accurate.
 

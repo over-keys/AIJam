@@ -16,7 +16,7 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     StylePicker styles{prompt,true};
     std::array<performance::PartButton,3> parts;
     std::array<performance::Dial,8> dials;
-    performance::PeakMeters meters;
+    performance::PeakMeters meters{dials[5]};
     performance::Fader wet,dry;
     Action start{"Start",Action::transport}, styleTab{"Style",Action::tab}, parameters{"Parameters",Action::tab},
            model{"Model",Action::gear}, resetDials{"Reset",Action::reset},
@@ -31,9 +31,9 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
     Rect screen,strip,left,right,foot,modelLabel;
     std::array<Rect,4> headings;
     std::array<juce::Label,7> readings;
-    unsigned previousBacklog=0,seen=0;
+    unsigned previousBacklog=0,seen=0,seenDetections=0;
     bool restoring=false,expanded=false,armed=false,busy=false,usableModel=false;
-    double noticeUntil=0,copiedUntil=0;
+    double noticeUntil=0,copiedUntil=0,detectedUntil=0;
     bool retained=false;
     jam::LoadMeter loadMeter;
 
@@ -64,6 +64,13 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         closeStats.setVisible(stats);copy.setVisible(stats);
         for(auto& v:readings)v.setVisible(readingsVisible);
     }
+    void syncSensitivity(){
+        const auto value=jam::normaliseInputSensitivity(dials[5].getValue());
+        meters.setSensitivity(value);
+        // With the session stopped only the editor needs the detector.
+        // During playback the host updates it even with the editor closed.
+        if(!p.armed())p.getEngine().setInputSensitivity(value);
+    }
     void load() {
         restoring=true;
         seen=p.revision();
@@ -73,6 +80,9 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         state.setParts(s.parts);styles.restore();
         for(size_t i=0;i<5;++i)dials[i].setValue(s.generation.value(i),juce::dontSendNotification);
         dials[5].setValue(s.generation.inputSensitivity,juce::dontSendNotification);
+        syncSensitivity();
+        seenDetections=p.getEngine().inputDetections();
+        detectedUntil=0;
         dials[6].setValue(s.generation.silenceSeconds,juce::dontSendNotification);
         dials[7].setValue(s.trim,juce::dontSendNotification);
         restoring=false;
@@ -111,12 +121,13 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         if(a)a->resetDials();
         for(size_t i=a?7:0;i<8;++i)
             if(dials[i].isEnabled())dials[i].setValue(jam::dialSpec(i).initial,juce::dontSendNotification);
+        syncSensitivity();
         store();refresh();
     }
     void changeParts(unsigned bit) {
         auto* a=p.automation();
         if(a)state.setParts(a->partMask());
-        if(bit)state.togglePart(bit);else state.automatic();
+        state.setParts(p.manualParts.toggle(state.parts,bit));
         if(a)a->setParts(state.parts);else store();
         updateParts();
     }
@@ -251,8 +262,15 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
             retained=cached;
             refresh();
         }else if(aiMute.getToggleState()!=e.aiMuted.load()||inputMute.getToggleState()!=e.inputMuted.load())updateMix();
-        if(isTimerRunning()&&wasBusy!=busy)startTimerHz(busy?10:4);
-        if(!isShowing()&&isTimerRunning())return;
+        const bool showMeters=e.metersEnabled.load();
+        const bool preview=showMeters&&state.view==View::parameters&&isShowing();
+        const int interval=busy||preview?100:250;
+        if(isTimerRunning()&&getTimerInterval()!=interval)startTimer(interval);
+        if(wasBusy&&!busy)syncSensitivity();
+        if(!isShowing()&&isTimerRunning()){
+            seenDetections=e.inputDetections();detectedUntil=0;
+            return;
+        }
         const auto now=juce::Time::getMillisecondCounterHiRes();
         if(copiedUntil>0&&now>=copiedUntil){
             copiedUntil=0;copy.setButtonText("Copy report");
@@ -304,9 +322,14 @@ class PerformanceEditor final : public juce::Component, private juce::Timer {
         health.colour(overload?coral:measured?(loadMeter.level==jam::LoadMeter::high?amber:mint):muted);
         health.setButtonText(!measured?"Diagnostics":juce::String(loadMeter.label())+"   "+juce::String(loadMeter.percent)+"%");
         if(state.diagnosticsOpen)updateReadings();
-        const bool showMeters=e.metersEnabled.load();
         meters.setToggleState(showMeters,juce::dontSendNotification);
         if(showMeters)meters.setLevels(!unsupported&&!stalled?e.inputPeak.load():0.f,live?e.aiPeak.load():0.f);
+        const auto hits=e.inputDetections();
+        const bool listening=busy ? (armed&&ready) : showMeters;
+        if(unsupported||stalled||!listening)detectedUntil=0;
+        else if(hits!=seenDetections)detectedUntil=now+90;
+        seenDetections=hits;
+        dials[5].setInputDetected(now<detectedUntil);
     }
 public:
     static constexpr int defaultWidth=748,defaultHeight=649;
@@ -314,6 +337,7 @@ public:
     juce::Slider& wetSlider(){return wet;}
     juce::Slider& drySlider(){return dry;}
     void syncMix(){updateMix();}
+    void endMeterDrag(){meters.endDrag();}
     void refreshStatus(){timerCallback();}
     explicit PerformanceEditor(performance::Host& host):p(host) {
         using namespace performance;
@@ -326,10 +350,12 @@ public:
         for(auto* c:std::initializer_list<juce::Component*>{&path,&prompt,&styles,&start,&model,&styleTab,&parameters,&resetDials,
                 &current,&automatic,&aiMute,&inputMute,&expand,&health,&context,&copy,&closeModel,&closeStats,&browse,&unload,&status,
                 &wetValue,&dryValue,&meters,&wet,&dry,&notice})addAndMakeVisible(c);
+        p.getEngine().resetInputPreview();
         meters.setToggleState(p.getEngine().metersEnabled.load(),juce::dontSendNotification);
         meters.onClick=[this]{
             auto& e=p.getEngine();
             e.metersEnabled=meters.getToggleState();
+            e.resetInputPreview();
             if(!meters.getToggleState()){e.inputPeak=0.f;e.aiPeak=0.f;meters.setLevels(0.f,0.f);}
             p.settingsChanged();
         };
@@ -351,6 +377,10 @@ public:
             auto& d=dials[i];d.setup(i);addChildComponent(d);
             if(i==7||!p.automation())d.onValueChange=[this]{store();};
         }
+        dials[5].onValueChange=[this]{
+            syncSensitivity();
+            if(!p.automation())store();
+        };
         for(size_t i=0;i<parts.size();++i){
             auto& b=parts[i];
             const char* names[]={"Bass","Drums","Other"};

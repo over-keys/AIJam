@@ -97,6 +97,7 @@ public:
             : 0;
         callbackDeadline.store(deadline,std::memory_order_relaxed);
         lastRun.store(currentRun,std::memory_order_relaxed);
+        if(changed || paused || bypass)engine.resetInputPreview();
         if(!active && !bypass && previewEnabled.load(std::memory_order_relaxed)){
             const float* ins[]={l,r};
             engine.previewInput(ins,inputs,n,sampleHz);

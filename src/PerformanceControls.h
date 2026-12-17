@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginLook.h"
 #include "PerformanceState.h"
+#include <optional>
 
 namespace performance {
 using Rect = juce::Rectangle<int>;
@@ -174,7 +175,12 @@ public:
 
 class Dial final : public TabFocus<juce::Slider> {
     size_t index=0;
+    bool detected=false;
 public:
+    void setInputDetected(bool active){
+        if(detected!=active){detected=active;repaint();}
+    }
+    bool inputDetected() const noexcept {return detected;}
     void updateHint(){
         static constexpr const char* hints[]={
             "How closely the AI follows your prompt",
@@ -182,7 +188,7 @@ public:
             "How strongly the AI follows the selected parts",
             "Higher values add more variation",
             "How many choices the AI considers at each step",
-            "Higher values detect quieter playing",
+            "Turn clockwise to detect quieter playing. Input threshold in dBFS RMS",
             "How long to wait in silence before returning to standby",
             "Move the accompaniment earlier (-) or later (+)"
         };
@@ -200,6 +206,10 @@ public:
         setMouseDragSensitivity(170);
         setScrollWheelEnabled(false);
         setWantsKeyboardFocus(true);
+        if(i==5){
+            textFromValueFunction=[](double v){return juce::String(jam::thresholdDbFS(jam::normaliseInputSensitivity(v)),1)+" dBFS";};
+            valueFromTextFunction=[](const juce::String& t){return double(jam::sensitivityForDbFS(t.getDoubleValue()));};
+        }
         if(i==6)setTextValueSuffix(" s");
         if(i==7)setTextValueSuffix(" ms");
         auto name=i<5?jam::generationSpecs[i].label:i==6?"Silence timeout":i==7?"Timing trim":s.name;
@@ -207,9 +217,11 @@ public:
         updateHint();
     }
     double proportionOfLengthToValue(double p)override {
+        if(index==5)return jam::sensitivityFromPosition(p);
         return index<5?jam::GenerationSettings::fromPosition(index,p):juce::Slider::proportionOfLengthToValue(p);
     }
     double valueToProportionOfLength(double v)override {
+        if(index==5)return jam::sensitivityToPosition(v);
         return index<5?jam::GenerationSettings::toPosition(index,v):juce::Slider::valueToProportionOfLength(v);
     }
     void paint(juce::Graphics& g)override {
@@ -226,12 +238,23 @@ public:
         arc(a,line);arc(angle,c);
         g.setColour(well);g.fillEllipse(x-r+5,y-r+5,2*r-10,2*r-10);
         g.setColour(c);
-        g.drawLine(x+(r-6)*std::sin(angle),y-(r-6)*std::cos(angle),
-                   x+(r-11)*std::sin(angle),y-(r-11)*std::cos(angle),2);
-        juce::String v(getValue(),index<4?1:0);
-        if(index==6)v+=" s";
-        if(index==7){if(getValue()>0)v="+"+v;v+=" ms";}
-        text(g,{0,int(y)-10,getWidth(),20},v,index==7?14.f:16.f,std::abs(getValue()-jam::dialSpec(index).initial)<.0001?ink:c,juce::Justification::centred);
+        // Leave room for both the number and its unit on the smallest dial.
+        const float pointer=index==5&&r<33.f?r-2.f:r-6.f;
+        g.drawLine(x+pointer*std::sin(angle),y-pointer*std::cos(angle),
+                   x+(pointer-5)*std::sin(angle),y-(pointer-5)*std::cos(angle),2);
+        const auto valueColour=std::abs(getValue()-jam::dialSpec(index).initial)<.0001?ink:c;
+        if(index==5){
+            const auto db=jam::thresholdDbFS(jam::normaliseInputSensitivity(getValue()));
+            text(g,{0,int(y)-16,getWidth(),19},juce::String(db,1),r<30?14.f:16.f,valueColour,juce::Justification::centred);
+            text(g,{0,int(y)+2,getWidth(),14},"dBFS",12.f,muted,juce::Justification::centred);
+            g.setColour(detected?mint:line);
+            g.fillEllipse(x-3.5f,y+r-3.5f,7.f,7.f);
+        }else{
+            juce::String v(getValue(),index<4?1:0);
+            if(index==6)v+=" s";
+            if(index==7){if(getValue()>0)v="+"+v;v+=" ms";}
+            text(g,{0,int(y)-10,getWidth(),20},v,index==7?14.f:16.f,valueColour,juce::Justification::centred);
+        }
         auto label=getLocalBounds().removeFromBottom(20);
         if(index==7&&!isEnabled()){
             label.translate(-9,0);
@@ -266,16 +289,59 @@ public:
 };
 
 class PeakMeters final : public FocusButton {
-    std::array<int,2> db{{-601,-601}};
+    static constexpr int floorDb=-80;
+    static constexpr int silent=floorDb*10-1;
+    std::array<int,2> db{{silent,silent}};
+    int sensitivity=jam::defaultInputSensitivity;
+    int barWidth() const {return juce::jmax(1,getWidth()-69);}
+    int markerX() const {return 24+juce::roundToInt(barWidth()*(threshold()-floorDb)/-floorDb);}
+    // Keep the entire pointer sequence on the handle, away from the meter toggle.
+    struct ThresholdHandle final : juce::Component {
+        PeakMeters& meter;
+        juce::Slider& dial;
+        std::optional<juce::Slider::ScopedDragNotification> gesture;
+        double startDb=0;
+        ThresholdHandle(PeakMeters& owner,juce::Slider& slider):meter(owner),dial(slider){
+            setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+            setAccessible(false); // The same parameter is exposed by the dial.
+        }
+        bool hitTest(int,int) override {return meter.getToggleState()&&dial.isEnabled();}
+        void mouseDown(const juce::MouseEvent&) override {startDb=meter.threshold();}
+        void mouseDrag(const juce::MouseEvent& e) override {
+            if(!dial.isEnabled()||!meter.getToggleState()||!e.mods.isLeftButtonDown())return;
+            const int dx=e.getDistanceFromDragStartX();
+            if(!gesture){
+                if(dx==0)return;
+                gesture.emplace(dial);
+                meter.repaint();
+            }
+            dial.setValue(jam::sensitivityForDbFS(startDb+double(dx)*-floorDb/meter.barWidth()),juce::sendNotificationSync);
+        }
+        void mouseUp(const juce::MouseEvent&) override {gesture.reset();meter.repaint();}
+        void mouseDoubleClick(const juce::MouseEvent& e) override {
+            if(!dial.isEnabled()||!meter.getToggleState()||e.mods.isPopupMenu())return;
+            juce::Slider::ScopedDragNotification reset(dial);
+            dial.setValue(jam::defaultInputSensitivity,juce::sendNotificationSync);
+        }
+    } handle;
+    void placeHandle(){handle.setBounds(markerX()-6,(getHeight()-60)/2-2,13,22);}
 public:
-    PeakMeters():FocusButton("Level meters"){
+    explicit PeakMeters(juce::Slider& dial):FocusButton("Level meters"),handle(*this,dial){
+        setInterceptsMouseClicks(true,true);
+        addAndMakeVisible(handle);
         setComponentID("Level meters");
         setClickingTogglesState(true);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
-        setDescription("Show or hide level meters");
+        setDescription("Drag the input threshold or double-click it to reset. Click elsewhere to toggle meters.");
     }
+    void resized() override {FocusButton::resized();placeHandle();}
+    void endDrag(){handle.gesture.reset();}
+    void setSensitivity(int value) {
+        if(sensitivity!=value){sensitivity=value;placeHandle();if(getToggleState())repaint();}
+    }
+    double threshold() const noexcept {return jam::thresholdDbFS(sensitivity);}
     void setLevels(float input,float ai) {
-        auto level=[](float v){return v<=.001f||!std::isfinite(v)?-601:juce::jlimit(-600,999,int(std::round(200*std::log10(v))));};
+        auto level=[](float v){return v<.0001f||!std::isfinite(v)?silent:juce::jlimit(floorDb*10,999,int(std::round(200*std::log10(v))));};
         std::array<int,2> next{{level(input),level(ai)}};
         if(next!=db){db=next;repaint();}
     }
@@ -291,20 +357,28 @@ public:
             g.setColour(colour);g.drawLine(x-10,y-10,x+10,y+10,1.8f);
             return;
         }
-        const int width=getWidth()-69;
+        const int width=barWidth();
         const int y=(getHeight()-60)/2;
         for(int i=0;i<2;++i){
             auto colour=i?amber:mint;auto top=y+i*22;
             performance::text(g,{0,top,23,18},i?"AI":"IN",14,colour,juce::Justification::centredLeft,true);
+            const int bars=db[i]==silent?0:juce::jmax(1,(db[i]-floorDb*10)/20);
             for(int k=0;k<40;++k){
                 int x=k*width/40;
-                g.setColour((k+1)*15<=db[i]+600?(k>=38?coral:colour):Colour(0xff293440));
+                g.setColour(k<bars?(k>=38?coral:colour):Colour(0xff293440));
                 g.fillRect(24+x,top+4,juce::jmax(1,(k+1)*width/40-x-2),10);
             }
-            performance::text(g,{width+25,top,44,18},db[i]<-600?juce::String::fromUTF8("-\xe2\x88\x9e"):juce::String(db[i]*.1,1),
+            if(i==0){
+                // Reference for the RMS detector. The bars remain peak meters.
+                const int x=markerX(),half=handle.gesture?2:1;
+                g.setColour(transportWell);g.fillRect(x-half-1,top,half*2+2,18);
+                g.setColour(sky);g.fillRect(x-half,top,half*2,18);
+                g.fillRect(x-3,top,6,2);
+            }
+            performance::text(g,{width+25,top,44,18},db[i]==silent?juce::String::fromUTF8("-\xe2\x88\x9e"):juce::String(db[i]*.1,1),
                  14,db[i]>=0?coral:colour,juce::Justification::centredRight);
         }
-        for(int k=0;k<=5;++k)performance::text(g,{9+k*width/5,y+42,30,16},juce::String(-60+k*12),12,muted,juce::Justification::centred);
+        for(int k=0;k<=4;++k)performance::text(g,{9+k*width/4,y+42,30,16},juce::String(floorDb+k*20),12,muted,juce::Justification::centred);
     }
 };
 }

@@ -58,6 +58,18 @@ class Engine {
     InputGate inputGate;
     ExpectedPlayback expected;
     double inputEnergy=0;
+    // The idle preview owns a separate window. It never primes the live gate.
+    double previewEnergy=0;
+    int previewSamples=0,previewRate=0;
+    std::atomic<bool> restartPreview{false};
+    static std::pair<const float*,const float*> inputPair(const float* const* ins,int channels) noexcept {
+        const float* left=nullptr;
+        for(int c=0;c<channels;++c)if(ins[c]){
+            if(left)return {left,ins[c]};
+            left=ins[c];
+        }
+        return {left,left};
+    }
     int leadSamples=0;
     Gain wetGain,dryGain;
     int captured=0, sampleRate=rate, blockFrames=chunk;
@@ -298,6 +310,8 @@ public:
     // Non-audio caller: update the gate threshold without touching its audio-thread state.
     void setSilenceTimeout(int seconds) noexcept { inputGate.setSilenceTimeout(seconds); }
     void setInputSensitivity(int sensitivity) noexcept { inputGate.setSensitivity(sensitivity); }
+    unsigned inputDetections() const noexcept { return inputGate.detections(); }
+    void resetInputPreview() noexcept { restartPreview.store(true,std::memory_order_relaxed); }
     // Non-audio callers only; the worker applies the newest complete snapshot.
     void updateLiveControls(unsigned parts,const GenerationSettings& generation) {
         std::lock_guard<std::mutex> lock(commandMutex);
@@ -306,13 +320,26 @@ public:
     }
     void stop() noexcept { if(!stopRequested.exchange(true))workAvailable.signal(); }
     std::string getStatus(){ std::lock_guard<std::mutex> lock(statusMutex); return message; }
-    // Before Start, sample only the input. Never feed the gate, monitor or recorder.
+    // Before Start, sample only the input. Use the same stereo RMS window as
+    // live detection without starting generation, monitoring or recording.
     void previewInput(const float* const* ins,int channels,int n,int hz) noexcept {
         if(!metersEnabled.load(std::memory_order_relaxed)||!supportedRate(hz))return;
+        if(previewRate!=hz || restartPreview.load(std::memory_order_relaxed)){
+            restartPreview.store(false,std::memory_order_relaxed);
+            previewSamples=0;previewEnergy=0;previewRate=hz;
+        }
+        const auto [left,right]=inputPair(ins,channels);
+        const int window=deviceChunk(hz);
         float peak=0.f;
-        for(int c=0;c<channels;++c)if(const auto* samples=ins[c]){
-            for(int i=0;i<n;++i)if(std::isfinite(samples[i]))
-                peak=std::max(peak,std::abs(samples[i]));
+        for(int i=0;i<n;++i){
+            const float l=left&&std::isfinite(left[i])?left[i]:0.f;
+            const float r=right&&std::isfinite(right[i])?right[i]:0.f;
+            peak=std::max(peak,std::max(std::abs(l),std::abs(r)));
+            previewEnergy+=static_cast<double>(l)*l+static_cast<double>(r)*r;
+            if(++previewSamples==window){
+                inputGate.detect(previewEnergy/(2*window));
+                previewSamples=0;previewEnergy=0;
+            }
         }
         const float decay=std::exp(-static_cast<float>(n)/(hz*.25f));
         inputPeak.store(std::max(peak,inputPeak.load(std::memory_order_relaxed)*decay),std::memory_order_relaxed);
@@ -325,12 +352,11 @@ public:
     // AI output before monitor mixing. The default no-op is compiled away.
     template<class MixSink>
     void processWithMix(const float* const* ins,int ni,float* const* outs,int no,int n,MixSink&& sink) noexcept {
+        previewRate=0;
         const bool live=ready.load(std::memory_order_acquire) && !stopRequested.load(std::memory_order_relaxed) && !overflow.load(std::memory_order_relaxed);
         const auto a=aiMuted.load(std::memory_order_relaxed)?0.f:wet.load(std::memory_order_relaxed);
         const auto d=inputMuted.load(std::memory_order_relaxed)?0.f:dry.load(std::memory_order_relaxed);
-        const float* left=nullptr; const float* right=nullptr;
-        for(int c=0;c<ni;++c) if(ins[c]) { if(!left)left=ins[c]; else if(!right){right=ins[c];break;} }
-        if(!right)right=left;
+        const auto [left,right]=inputPair(ins,ni);
         const bool metering=metersEnabled.load(std::memory_order_relaxed);
         float inPeak=0, outPeak=0;
         std::uint64_t clipCount=0;

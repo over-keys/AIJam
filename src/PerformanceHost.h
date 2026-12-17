@@ -1,6 +1,7 @@
 #pragma once
 #include "JamEngine.h"
 #include "ModelFiles.h"
+#include "PerformanceState.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace performance {
@@ -42,6 +43,14 @@ class Host {
     Settings settings;
     std::atomic<unsigned> stateRevision{0};
 public:
+    jam::ManualParts manualParts;
+    void writeParts(juce::XmlElement& root,unsigned parts) const {
+        root.setAttribute("parts",static_cast<int>(parts));
+        root.setAttribute("manualParts",static_cast<int>(parts ? parts : manualParts.recall()));
+    }
+    void restoreManualParts(const juce::XmlElement& root,unsigned parts) {
+        manualParts.restore(parts,root.getIntAttribute("manualParts",jam::defaultRoleMask));
+    }
     virtual ~Host()=default;
     virtual jam::Engine& getEngine()=0;
     virtual bool armed() const=0;

@@ -6,13 +6,33 @@
 #include <cmath>
 
 namespace jam {
+// Keep the saved units from v0.2.7 (0..100). Negative values extend the
+// insensitive end by 20 dB without changing any existing stored threshold.
+inline constexpr int minInputSensitivity=-50;
 inline constexpr int defaultInputSensitivity=50;
+inline constexpr int maxInputSensitivity=100;
 inline constexpr int defaultSilenceSeconds=4;
 inline int normaliseSilenceSeconds(double seconds) noexcept {
     return std::isfinite(seconds) ? static_cast<int>(std::lround(std::clamp(seconds,1.0,10.0))) : defaultSilenceSeconds;
 }
 inline int normaliseInputSensitivity(double value) noexcept {
-    return std::isfinite(value) ? static_cast<int>(std::lround(std::clamp(value,0.0,100.0))) : defaultInputSensitivity;
+    return std::isfinite(value) ? static_cast<int>(std::lround(std::clamp(value,double(minInputSensitivity),double(maxInputSensitivity)))) : defaultInputSensitivity;
+}
+inline constexpr double thresholdDbFS(int sensitivity) noexcept {
+    return -40.0-0.4*std::clamp(sensitivity,minInputSensitivity,maxInputSensitivity);
+}
+inline int sensitivityForDbFS(double db) noexcept {
+    return normaliseInputSensitivity((-40.0-db)/0.4);
+}
+// Centre the default on both the host control and the UI knob. Clockwise
+// motion raises sensitivity, so the required RMS level falls.
+inline double sensitivityFromPosition(double pos) noexcept {
+    return defaultInputSensitivity+(2*pos-1)*(pos<.5 ? defaultInputSensitivity-minInputSensitivity
+                                                      : maxInputSensitivity-defaultInputSensitivity);
+}
+inline double sensitivityToPosition(double value) noexcept {
+    return .5+.5*(value-defaultInputSensitivity)/(value<defaultInputSensitivity ? defaultInputSensitivity-minInputSensitivity
+                                                                              : maxInputSensitivity-defaultInputSensitivity);
 }
 // One decision per 40 ms device frame. Both sample rates use the same timing.
 struct GateDecision {
@@ -26,11 +46,19 @@ class InputGate {
     std::atomic<int> hold{defaultSilenceSeconds*25};
     static_assert(std::atomic<double>::is_always_lock_free, "The input gate must not lock the audio thread");
     std::atomic<double> thresholdSquared{1e-6}; // -60 dBFS stereo RMS at the default
+    std::atomic<unsigned> hits{0};
 public:
     void setSensitivity(int sensitivity) noexcept {
-        // 0, 50, 100 map to -40, -60, -80 dBFS respectively.
         // Control thread computes the threshold; audio thread only loads it.
-        thresholdSquared.store(std::pow(10.0,(-40.0-0.4*std::clamp(sensitivity,0,100))/10.0),std::memory_order_relaxed);
+        thresholdSquared.store(std::pow(10.0,thresholdDbFS(sensitivity)/10.0),std::memory_order_relaxed);
+    }
+    // Count above-threshold frames, including short attacks between GUI ticks.
+    // The silent hold and fade never count as new input.
+    unsigned detections() const noexcept { return hits.load(std::memory_order_relaxed); }
+    bool detect(double meanSquare) noexcept {
+        if(!(meanSquare>=thresholdSquared.load(std::memory_order_relaxed)))return false;
+        hits.fetch_add(1,std::memory_order_relaxed);
+        return true;
     }
     static constexpr int holdBlocks=defaultSilenceSeconds*25, fadeBlocks=5;
     void setSilenceTimeout(int seconds) noexcept {
@@ -38,7 +66,7 @@ public:
     }
     void reset() noexcept { quiet=0; level=fadeBlocks; playing=false; fading=false; }
     GateDecision update(double meanSquare) noexcept {
-        const bool audible=meanSquare>=thresholdSquared.load(std::memory_order_relaxed);
+        const bool audible=detect(meanSquare);
         if(!playing) {
             if(!audible) return {};
             playing=true; quiet=0; level=fadeBlocks;

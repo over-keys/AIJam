@@ -19,7 +19,19 @@ int main(){
     gate.setSensitivity(100);gate.reset();
     assert(!gate.update(0).generate);
     assert(gate.update(2e-8).first);
-    assert(jam::normaliseInputSensitivity(-1)==0&&jam::normaliseInputSensitivity(101)==100);
+    assert(jam::normaliseInputSensitivity(-51)==-50&&jam::normaliseInputSensitivity(101)==100);
+    assert(jam::normaliseInputSensitivity(NAN)==50);
+    assert(jam::thresholdDbFS(-50)==-20&&jam::thresholdDbFS(0)==-40);
+    assert(jam::thresholdDbFS(50)==-60&&jam::thresholdDbFS(100)==-80);
+    for(int s=jam::minInputSensitivity;s<=jam::maxInputSensitivity;++s){
+        assert(jam::sensitivityForDbFS(jam::thresholdDbFS(s))==s);
+        assert(jam::normaliseInputSensitivity(jam::sensitivityFromPosition(jam::sensitivityToPosition(s)))==s);
+    }
+    gate.setSensitivity(jam::minInputSensitivity);gate.reset();
+    const auto previous=gate.detections();
+    assert(!gate.update(.0099).generate&&gate.detections()==previous);
+    assert(gate.update(.01).first&&gate.detections()==previous+1);
+    assert(gate.update(0).generate&&gate.detections()==previous+1);
     assert(jam::normaliseSilenceSeconds(-10)==1 && jam::normaliseSilenceSeconds(100)==10);
     assert(jam::normaliseSilenceSeconds(NAN)==4);
     for(int seconds:{1,4,10}){
@@ -34,6 +46,24 @@ int main(){
     auto engine=std::make_unique<jam::Engine>();auto& e=*engine;
     for(int hz:{48000,44100}){
         int n=jam::deviceChunk(hz), lead=hz*240/1000;
+        {
+            std::array<float,jam::chunk> signal{};
+            const float* mono[]={signal.data()};
+            const auto hits=e.inputDetections();
+            e.setInputSensitivity(100);
+            signal.fill(.0003f);
+            e.previewInput(mono,1,n-1,hz);
+            assert(e.inputDetections()==hits);
+            e.previewInput(mono,1,1,hz);
+            assert(e.inputDetections()==hits+1&&!e.playing);
+            signal.fill(0);signal[0]=.001f;
+            e.previewInput(mono,1,n,hz); // Above threshold only as a peak.
+            assert(e.inputDetections()==hits+1);
+            e.metersEnabled=false;
+            signal.fill(.5f);e.previewInput(mono,1,n,hz);
+            assert(e.inputDetections()==hits+1);
+            e.metersEnabled=true;
+        }
         jam::Config cfg{"model","jazz","bass+drums",lead,hz};cfg.generation.set(0,2.0);cfg.generation.set(1,0.8);cfg.generation.set(2,4.0);cfg.generation.set(3,0.8);cfg.generation.set(4,15);
         e.start(cfg);waitFor([&]{return e.ready.load();});
         const auto verifyOptions=[&]{for(size_t i=0;i<jam::generationSpecs.size();++i)assert(mockOptions.at(jam::generationSpecs[i].key)==cfg.generation.option(i));};
@@ -84,10 +114,14 @@ int main(){
             waitFor([&]{return e.consumed.load()>=target;});
         };
         feed();assert(!e.playing&&e.processed==0);
+        const auto beforeHit=e.inputDetections();
+        e.metersEnabled=false;
         e.setInputSensitivity(100);feed();
-        assert(e.playing&&mockRole=="drums");
+        assert(e.playing&&mockRole=="drums"&&e.inputDetections()==beforeHit+1);
+        e.metersEnabled=true;
         e.setInputSensitivity(0);
         for(int i=0;i<jam::InputGate::holdBlocks+2;++i){feed();assert(e.playing);}
+        assert(e.inputDetections()==beforeHit+1);
         // Restore detection during the fade: cancel the impending automatic reset.
         e.setInputSensitivity(100);feed();feed();
         assert(e.playing&&mockStarts==starts&&mockResets==resets);

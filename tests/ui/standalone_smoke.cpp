@@ -101,6 +101,7 @@ void run(){
     control<PerformanceEditor>(*app,"Performance").refreshStatus();
     snapshot(*app,"standalone-ready");
     auto& meters=button("Level meters");
+    checkThresholdDrag(*app,dial("Sensitivity"));
     auto toggleMeters=[&]{
         meters.setToggleState(!meters.getToggleState(),juce::dontSendNotification);
         meters.onClick();
@@ -134,6 +135,7 @@ void run(){
     require(app->getSettings().parts==3,"parts recall");
     dial("Sensitivity").setValue(85,juce::sendNotificationSync);
     require(app->getSettings().generation.inputSensitivity==85,"live sensitivity");
+    require(control<performance::PeakMeters>(*app,"Level meters").threshold()==-74.,"threshold marker");
     click("Reset");require(app->getSettings().trim==12,"live trim retained");
     click("Diagnostics");
     snapshot(*app,"standalone-diagnostics");
@@ -164,8 +166,14 @@ void run(){
     pump(3000);
     require(!recording.isVisible()&&control<juce::Label>(*app,"Device name").isShowing()&&
             button("Show file").isEnabled(),"restore device name after saving");
+    click("Auto");
+    dial("Sensitivity").setValue(-50,juce::sendNotificationSync);
     app.reset();
     open();
+    require(app->getSettings().generation.inputSensitivity==-50&&
+            control<performance::PeakMeters>(*app,"Level meters").threshold()==-20.,"stored extended sensitivity");
+    require(button("Auto").getToggleState(),"Auto survived restart");
+    click("Auto");
     require(button("Mute original input").getToggleState()&&button("Mute AI accompaniment").getToggleState()&&app->getSettings().trim==12&&app->getSettings().parts==3,"settings");
     require(std::abs(dial("wet").getValue()-.61)<.001&&dial("dry").getValue()==.5,"stored muted gains");
     require(!dial("wet").isEnabled()&&control<juce::Label>(*app,"Input level").getText()=="0.00","reopen muted");
@@ -182,6 +190,7 @@ void run(){
     auto xml=juce::XmlDocument::parse(settings);
     require(xml!=nullptr,"saved state");
     xml->removeAttribute("aiMuted");xml->removeAttribute("inputLocked");xml->setAttribute("dry",.35);xml->setAttribute("parts",5);
+    xml->removeAttribute("manualParts");
     require(xml->writeTo(settings),"legacy settings");
     open();require(!button("Mute original input").getToggleState()&&std::abs(dial("dry").getValue()-.35)<.001&&app->getSettings().parts==5,"legacy mix");
 }

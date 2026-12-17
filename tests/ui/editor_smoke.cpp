@@ -27,6 +27,12 @@ void run(){
         return param;
     };
     auto* run=parameter("run");
+    auto* sensitivity=parameter("sensitivity");
+    require(sensitivity->getLabel()=="dBFS"&&sensitivity->getDefaultValue()==.5f,"sensitivity default");
+    for(float pos:{0.f,.25f,.5f,.75f,1.f}){
+        const auto text=sensitivity->getText(pos,12);
+        require(std::abs(sensitivity->getValueForText(text)-pos)<.001f,"dBFS parameter round trip");
+    }
     require(p->getParameters().size()==15&&run->isBoolean()&&run->getValue()==0.f,"15 live parameters");
     auto dry=parameter("dry");
     auto& engine=p->runtime.engine;
@@ -49,6 +55,7 @@ void run(){
     require(xml!=nullptr,"state");
     xml->removeAttribute("inputLocked");
     xml->removeAttribute("aiMuted");
+    xml->removeAttribute("manualParts");
     auto* values=xml->getChildByName("PARAMETERS");
     for(int i=values->getNumChildElements();--i>=0;){
         auto* child=values->getChildElement(i);
@@ -87,6 +94,23 @@ void run(){
     auto& meters=control<juce::Button>(*editor,"Level meters");
     auto toggleMeters=[&]{meters.setToggleState(!meters.getToggleState(),juce::dontSendNotification);meters.onClick();};
     control<PerformanceEditor>(*editor,"Performance").refreshStatus();
+    auto& thresholdMeter=control<performance::PeakMeters>(*editor,"Level meters");
+    auto& inputDial=control<performance::Dial>(*editor,"Sensitivity");
+    require(thresholdMeter.threshold()==-60.,"default threshold");
+    checkThresholdDrag(*editor,inputDial);
+    require(sensitivity->getValue()==.5f,"Style view marker follows host gesture");
+    sensitivity->setValueNotifyingHost(0.f);
+    require(thresholdMeter.threshold()==-20.&&inputDial.getValue()==-50.,"lower sensitivity via host");
+    for(int i=0;i<16;++i)process(.02f);
+    auto& previewPanel=control<PerformanceEditor>(*editor,"Performance");
+    previewPanel.refreshStatus();
+    require(!inputDial.inputDetected(),"preview below threshold");
+    inputDial.setValue(0,juce::sendNotificationSync);
+    require(thresholdMeter.threshold()==-40.&&sensitivity->getValue()==.25f,"marker follows knob");
+    for(int i=0;i<9;++i)process(.02f);
+    previewPanel.refreshStatus();
+    require(inputDial.inputDetected()&&!p->armed(),"40 ms preview detection without Start");
+    sensitivity->setValueNotifyingHost(.5f);
     auto level=[&](const char* id){return control<juce::Label>(*editor,id).getText();};
     require(!dial("dry").isEnabled()&&level("Input level")=="0.00"&&
             dial("wet").isEnabled()&&level("AI level")=="0.80","default displayed levels");
@@ -192,9 +216,14 @@ void run(){
         for(int i=0;i<blocks;++i){process(v);pump(5);}
     };
     play(100,.24f);require(p->runtime.engine.playing,"live");
+    require(inputDial.inputDetected(),"live detection");
     require(audio.getSample(0,255)>.1f,"AI playback");
     require(status()=="Live"&&transport.getBounds()==startBounds&&dial("wet").getBounds()==wetBounds,"live display");
     snapshot(*editor,"live");
+    checkThresholdDrag(*editor,inputDial);
+    play(55,0.f);
+    require(!inputDial.inputDetected()&&status()=="Live","silence hold is not input");
+    play(65,.24f);
     click("Mute AI accompaniment");play(4,.24f);
     require(!dial("wet").isEnabled()&&!dial("dry").isEnabled()&&
             level("AI level")=="0.00"&&level("Input level")=="0.00","both faders pinned at zero");
@@ -240,6 +269,7 @@ void run(){
     require(p->getSettings().generation.inputSensitivity==100,"sensitivity");
     require(p->getSettings().generation.silenceSeconds==10,"silence");
     click("Reset");
+    require(thresholdMeter.threshold()==-60.,"reset threshold");
     require(p->getSettings().generation==jam::GenerationSettings{}&&p->getSettings().trim==12,"safe reset");
     click("Diagnostics");
     require(dial("Style").isVisible()&&dial("wet").getBounds()==wetBounds,"diagnostics leaves controls in place");
@@ -284,9 +314,13 @@ void run(){
     click("Start");pump(340);require(p->runtime.engine.finished,"stop");
     require(control<juce::TextEditor>(*editor,"Prompt").isVisible(),"restore editor");
     juce::MemoryBlock current;
+    sensitivity->setValueNotifyingHost(0.f);
     p->getStateInformation(current);
+    sensitivity->setValueNotifyingHost(.5f);
     inputMute->setValueNotifyingHost(0.f);aiMute->setValueNotifyingHost(0.f);
     p->setStateInformation(current.getData(),(int)current.getSize());
+    require(p->getSettings().generation.inputSensitivity==-50,"extended sensitivity state");
+    sensitivity->setValueNotifyingHost(.5f);
     require(engine.aiMuted&&engine.inputMuted&&p->getSettings().trim==12&&p->getSettings().parts==3,"state round trip");
     pump(320);
     require(control<juce::Button>(*editor,"Mute original input").getToggleState()&&
@@ -336,6 +370,23 @@ void run(){
     require(control<juce::Button>(*editor,"Other").getToggleState()&&dial("Top-K").getValue()==100,"host to UI");
     parameter("other")->setValueNotifyingHost(0.f);pump(300);
     require(control<juce::Button>(*editor,"Auto").getToggleState(),"Auto indicator tracks host");
+    editor.reset();
+    open();click("Auto");
+    require(p->getSettings().parts==4,"Auto restores previous host selection after reopening");
+    click("Bass");click("Auto");editor.reset();
+    open();click("Auto");
+    require(p->getSettings().parts==5,"Auto restores a multi-part selection after reopening");
+    editor.reset();
+    parameter("drums")->setValueNotifyingHost(1.f);pump(80);
+    for(auto id:{"bass","drums","other"})parameter(id)->setValueNotifyingHost(0.f);
+    pump(80);
+    juce::MemoryBlock autoState;
+    p->getStateInformation(autoState);
+    p->setStateInformation(legacy.getData(),(int)legacy.getSize());
+    require(p->getSettings().parts==2,"legacy state remains independent");
+    p->setStateInformation(autoState.getData(),(int)autoState.getSize());
+    open();require(control<juce::Button>(*editor,"Auto").getToggleState(),"saved Auto");
+    click("Auto");require(p->getSettings().parts==7,"closed-editor automation and saved manual parts");
     editor.reset();
     p->setNonRealtime(true);
     run->setValueNotifyingHost(1.f);pump(100);

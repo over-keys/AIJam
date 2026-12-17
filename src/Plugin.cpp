@@ -97,16 +97,28 @@ public:
         for(size_t i=0;i<dialIds.size();++i){
             const auto d=jam::dialSpec(i);
             auto range=juce::NormalisableRange<float>(float(d.low),float(d.high),float(d.step));
+            auto attributes=juce::AudioParameterFloatAttributes{}.withLabel(i==6?"s":"");
             if(i<5){
                 // Match the on-screen knob, with its default at twelve o'clock.
                 range=juce::NormalisableRange<float>(float(d.low),float(d.high),
                     [i](float,float,float pos){return float(jam::GenerationSettings::fromPosition(i,pos));},
                     [i](float,float,float v){return float(jam::GenerationSettings::toPosition(i,v));});
                 range.interval=float(d.step);
+            }else if(i==5){
+                range=juce::NormalisableRange<float>(float(d.low),float(d.high),
+                    [](float,float,float pos){return float(jam::sensitivityFromPosition(pos));},
+                    [](float,float,float v){return float(jam::sensitivityToPosition(v));});
+                range.interval=float(d.step);
+                attributes=attributes.withLabel("dBFS")
+                    .withStringFromValueFunction([](float value,int){
+                        return juce::String(jam::thresholdDbFS(jam::normaliseInputSensitivity(value)),1);
+                    })
+                    .withValueFromStringFunction([](const juce::String& text){
+                        return float(jam::sensitivityForDbFS(text.getDoubleValue()));
+                    });
             }
             auto name=i<5?jam::generationSpecs[i].label:i==5?"Input sensitivity":"Silence timeout";
-            p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{dialIds[i],2},name,range,float(d.initial),
-                juce::AudioParameterFloatAttributes{}.withLabel(i==6?"s":"")));
+            p.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{dialIds[i],2},name,range,float(d.initial),attributes));
         }
         p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"run",2},"Start / Stop",false));
         return p;
@@ -152,6 +164,10 @@ public:
     // DAW callbacks may run on the audio thread. Only the message thread
     // starts sessions or queues MRT3 changes, even with the editor closed.
     void timerCallback() override {
+        // Observe host automation as one mask, even when stopped or the editor is closed.
+        // Individual parameter callbacks would remember partial masks on the way to Auto.
+        const auto mask=partMask();
+        manualParts.remember(mask);
         if(runParam->load(std::memory_order_relaxed)<.5f){
             if(sessionStarted){runtime.stop();sessionStarted=false;}
             return;
@@ -160,7 +176,6 @@ public:
             if(!runtime.engine.finished.load())return; // previous session still draining
             try{if(beginSession())return;}catch(const std::exception&){}
         }else if(armed()){
-            const auto mask=partMask();
             const auto g=generation();
             if(g.inputSensitivity!=appliedGeneration.inputSensitivity)runtime.engine.setInputSensitivity(g.inputSensitivity);
             if(g.silenceSeconds!=appliedGeneration.silenceSeconds)runtime.engine.setSilenceTimeout(g.silenceSeconds);
@@ -210,7 +225,7 @@ public:
         runtime.process(b.getWritePointer(0),b.getWritePointer(1),n,getTotalNumInputChannels(),dry,bypass||isNonRealtime());
     }
     void getStateInformation(juce::MemoryBlock& dest)override{
-        auto s=getSettings();juce::XmlElement root("AIJAM_VST3");root.setAttribute("version",1);root.setAttribute("model",s.path);root.setAttribute("prompt",s.prompt);root.setAttribute("parts",static_cast<int>(s.parts));root.setAttribute("trim",s.trim);writeGeneration(root,s.generation);
+        auto s=getSettings();juce::XmlElement root("AIJAM_VST3");root.setAttribute("version",1);root.setAttribute("model",s.path);root.setAttribute("prompt",s.prompt);writeParts(root,s.parts);root.setAttribute("trim",s.trim);writeGeneration(root,s.generation);
         performance::writeMutes(root,runtime.engine);
         root.setAttribute("metersEnabled",runtime.engine.metersEnabled.load());
         auto state=params.copyState();
@@ -248,6 +263,7 @@ public:
                     dry.setProperty("value",performance::defaultMixLevel,nullptr);
             }
             params.replaceState(state);
+            restoreManualParts(*root,partMask());
             sessionStarted=false;
         }
         runtime.engine.metersEnabled=root->getBoolAttribute("metersEnabled",true);
@@ -269,7 +285,7 @@ public:
         panel.syncMix();
         setSize(PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight);setResizable(true,false);setResizeLimits(620,576,1000,800);
     }
-    ~Editor() override {owner.runtime.previewEnabled=false;}
+    ~Editor() override {panel.endMeterDrag();owner.runtime.previewEnabled=false;}
     void resized() override {panel.setBounds(getLocalBounds());}
 };
 juce::AudioProcessorEditor* Processor::createEditor(){return new Editor(*this);}

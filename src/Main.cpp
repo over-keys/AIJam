@@ -21,6 +21,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         explicit Preview(jam::Engine& e):engine(e){}
         void audioDeviceAboutToStart(juce::AudioIODevice* d) override {
             hz=juce::roundToInt(d->getCurrentSampleRate());
+            engine.resetInputPreview();
             engine.inputPeak=0.f;
         }
         void audioDeviceStopped() override {engine.inputPeak=0.f;}
@@ -82,7 +83,7 @@ class MainComponent final : public juce::Component, public performance::Host,
         const auto s=getSettings();
         juce::XmlElement root("AIJAM_SETTINGS");
         root.setAttribute("model",s.path);root.setAttribute("prompt",s.prompt);
-        root.setAttribute("parts",static_cast<int>(s.parts));
+        writeParts(root,s.parts);
         root.setAttribute("wet",static_cast<double>(engine.wet.load()));
         root.setAttribute("dry",static_cast<double>(engine.dry.load()));
         performance::writeMutes(root,engine);
@@ -111,6 +112,7 @@ class MainComponent final : public juce::Component, public performance::Host,
             if(s.path.isEmpty())s.path=jam::defaultDownloadedModel();
             s.prompt=root->getStringAttribute("prompt",s.prompt);
             s.parts=jam::validRoleMask(root->getIntAttribute("parts",jam::defaultRoleMask));
+            restoreManualParts(*root,s.parts);
             s.trim=std::round(juce::jlimit(-80.,80.,number("offset",0)));
             s.generation=readGeneration(*root);
             setSettings(std::move(s));

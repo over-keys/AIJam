@@ -3,12 +3,28 @@
 int main(){
     using View = jam::PerformanceState::View;
     jam::PerformanceState s;
-    s.togglePart(1);
+    jam::ManualParts manual;
+    s.setParts(manual.toggle(s.parts,1));
     assert(s.parts == 3);
-    s.automatic();
+    s.setParts(manual.toggle(s.parts,0));
     assert(!s.parts);
-    s.automatic();
+    manual.remember(0);
+    jam::PerformanceState reopened;
+    reopened.setParts(s.parts);
+    reopened.setParts(manual.toggle(reopened.parts,0));
+    assert(reopened.parts == 3);
+    s.setParts(manual.toggle(s.parts,0));
     assert(s.parts == 3);
+    assert(manual.toggle(4,4)==0 && manual.toggle(0,0)==4);
+    manual.restore(0,5);
+    assert(manual.recall()==5);
+    manual.restore(6,3);
+    assert(manual.recall()==6);
+    for (int invalid : {-1,0,8}) {
+        manual.remember(7);
+        manual.restore(0,invalid);
+        assert(manual.recall()==jam::defaultRoleMask);
+    }
     s.modelOpen = s.diagnosticsOpen = true;
     s.session(true);
     assert(s.view == View::parameters && !s.modelOpen && s.diagnosticsOpen);
