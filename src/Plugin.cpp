@@ -272,12 +272,13 @@ public:
 };
 class Editor final : public juce::AudioProcessorEditor {
     Processor& owner;
+    performance::Look look;
     PerformanceEditor panel;
     using Attachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     Attachment wetAttach,dryAttach;
     std::array<std::unique_ptr<Attachment>,7> dialAttachments;
 public:
-    explicit Editor(Processor& proc):AudioProcessorEditor(proc),owner(proc),panel(proc),
+    explicit Editor(Processor& proc):AudioProcessorEditor(proc),owner(proc),panel(proc,look),
         wetAttach(proc.params,"wet",panel.wetSlider()),dryAttach(proc.params,"dry",panel.drySlider()) {
         for(size_t i=0;i<dialAttachments.size();++i)
             dialAttachments[i]=std::make_unique<Attachment>(proc.params,Processor::dialIds[i],panel.liveDial(i));

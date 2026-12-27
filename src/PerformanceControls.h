@@ -6,11 +6,44 @@
 namespace performance {
 using Rect = juce::Rectangle<int>;
 using Colour = juce::Colour;
-const Colour transportWell{0xff0d141c}, controlFill{0xff222e3c},
-             selectedFill{0xff18423e}, stopFill{0xff40262b};
-const Colour base{0xff161d26}, well{0xff0e151e}, line{0xff394859}, ink{0xffedf3f8},
-             muted{0xffb7c6d6}, mint{0xff78e5c4}, amber{0xffffbf77}, coral{0xffffa397},
-             sky{0xff91caff}, lilac{0xffc1b5ff};
+struct Palette {
+    Colour transportWell{0xff101115}, controlFill{0xff303137}, selectedFill{0xff163e35}, stopFill{0xff50292c};
+    Colour base{0xff1c1c20}, well{0xff131317}, line{0xff47474e}, ink{0xfff6f6f8}, muted{0xffc1c1ca};
+    Colour mint{0xff65e5be}, amber{0xffffbe70}, coral{0xffff9b92}, sky{0xff8acbff}, lilac{0xffc9baff};
+    Colour track{0xff797982}, meterRest{0xff303037}, emptyPart{0xff92929c}, transportEdge{0xff333338};
+    Colour startFill=mint, tabFill{0xff63636b}, tabText=ink, thumb=ink, thumbEdge=ink;
+    Colour inputBar=mint, aiBar=amber, recording{0xffb94c54};
+
+    static Palette light() {
+        Palette p;
+        p.base=Colour(0xfffafaf7);
+        p.well=p.transportWell=juce::Colours::white;
+        p.ink=Colour(0xff131820);
+        p.muted=Colour(0xff49515b);
+        p.controlFill=Colour(0xffeaecef);
+        p.selectedFill=p.tabFill=Colour(0xffffda29);
+        p.stopFill=Colour(0xffffdeda);
+        p.line=p.transportEdge=Colour(0xffb8bfc6);
+        p.mint=Colour(0xff13233b);
+        p.amber=Colour(0xffb83410);
+        p.coral=Colour(0xffb51e22);
+        p.sky=Colour(0xff005ac5);
+        p.lilac=p.tabText=p.ink;
+        p.startFill=Colour(0xff142333);
+        p.thumb=juce::Colours::white;
+        p.thumbEdge=p.track=p.emptyPart=Colour(0xff707a86);
+        p.meterRest=Colour(0xffe1e5eb);
+        p.inputBar=Colour(0xff007fee);
+        p.aiBar=Colour(0xffff5428);
+        p.recording=p.stopFill;
+        return p;
+    }
+};
+inline const Palette dark;
+inline void focusRing(juce::Graphics& g,Rect bounds,Colour colour) {
+    g.setColour(colour);
+    g.drawRoundedRectangle(bounds.toFloat().reduced(2),6,2);
+}
 inline void text(juce::Graphics& g, Rect r, const juce::String& s, float size, Colour colour,
                  int align=juce::Justification::centredLeft,bool bold=false) {
     g.setColour(colour);
@@ -33,43 +66,68 @@ inline void padlock(juce::Graphics& g,float x,float y,Colour c,bool closed) {
     g.strokePath(p,juce::PathStrokeType(1.5f));
     g.fillRoundedRectangle(x-1,y+2,2,3,1);
 }
-class Look final : public JamLook {
+class Look final : public juce::LookAndFeel_V4 {
+    const juce::File preference=juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("AI Jam").getChildFile("appearance.txt");
 public:
-    Look(){
-        setColour(juce::TextButton::buttonColourId,controlFill);
-        setColour(juce::TextButton::buttonOnColourId,selectedFill);
-        setColour(juce::TextButton::textColourOnId,mint);
-        setColour(juce::TextEditor::backgroundColourId,well);
-        setColour(juce::TextEditor::outlineColourId,line);
-        setColour(juce::ComboBox::backgroundColourId,well);
-        setColour(juce::ComboBox::outlineColourId,line);
+    Palette palette;
+    bool lightMode=false;
+    Look(){applyAppearance(preference.loadFileAsString().trim()=="light");}
+    bool saveAppearance() const {
+        return preference.getParentDirectory().createDirectory().wasOk()
+            && preference.replaceWithText(lightMode?"light":"dark");
+    }
+    void applyAppearance(bool light) {
+        lightMode=light;
+        palette=light?Palette::light():dark;
+        setColourScheme(light?getLightColourScheme():getMidnightColourScheme());
+        setColour(juce::ResizableWindow::backgroundColourId,palette.base);
+        setColour(juce::Label::textColourId,palette.ink);
+        setColour(juce::TextButton::buttonColourId,palette.controlFill);
+        setColour(juce::TextButton::buttonOnColourId,palette.selectedFill);
+        setColour(juce::TextButton::textColourOffId,palette.ink);
+        setColour(juce::TextButton::textColourOnId,palette.mint);
+        setColour(juce::TextEditor::backgroundColourId,palette.well);
+        setColour(juce::TextEditor::textColourId,palette.ink);
+        setColour(juce::TextEditor::outlineColourId,palette.line);
+        setColour(juce::TextEditor::highlightColourId,palette.tabFill);
+        setColour(juce::TextEditor::highlightedTextColourId,palette.tabText);
+        setColour(juce::CaretComponent::caretColourId,palette.ink);
+        setColour(juce::ComboBox::backgroundColourId,palette.well);
+        setColour(juce::ComboBox::textColourId,palette.ink);
+        setColour(juce::ComboBox::outlineColourId,palette.line);
+        setColour(juce::PopupMenu::backgroundColourId,palette.well);
+        setColour(juce::PopupMenu::textColourId,palette.ink);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId,palette.tabFill);
+        setColour(juce::PopupMenu::highlightedTextColourId,palette.tabText);
     }
     int getSliderThumbRadius(juce::Slider&) override {return 11;}
     void drawButtonBackground(juce::Graphics& g,juce::Button& b,const Colour& c,bool over,bool down) override {
-        auto edge=b.getToggleState()?mint.withAlpha(.62f):line;
-        if(b.hasKeyboardFocus(true))edge=mint;
-        panel(g,b.getLocalBounds(),!b.isEnabled()?base:(over||down?c.brighter(.1f):c),edge,6);
+        auto edge=b.getToggleState()?palette.mint.withAlpha(.62f):palette.line;
+        if(b.hasKeyboardFocus(true))edge=palette.mint;
+        const auto fill=down?c.darker(.25f):over?c.brighter(.12f):c;
+        panel(g,b.getLocalBounds(),b.isEnabled()?fill:palette.base,edge,8);
     }
     juce::Font getTextButtonFont(juce::TextButton&,int height) override {
         return juce::Font(juce::FontOptions(height>=34?16.f:14.f));
     }
     void positionComboBoxText(juce::ComboBox& box,juce::Label& label) override {
-        JamLook::positionComboBoxText(box,label);
+        juce::LookAndFeel_V4::positionComboBoxText(box,label);
         label.setBounds(12,0,juce::jmax(0,box.getWidth()-42),box.getHeight());
         label.setBorderSize(juce::BorderSize<int>(0));
         label.setFont(juce::FontOptions(16.f));
     }
     void drawComboBox(juce::Graphics& g,int w,int h,bool,int,int,int,int,juce::ComboBox& c) override {
-        panel(g,{0,0,w,h},well,c.hasKeyboardFocus(true)?mint:line);
-        g.setColour(muted);
+        panel(g,{0,0,w,h},palette.well,c.hasKeyboardFocus(true)?palette.mint:palette.line);
+        g.setColour(palette.muted);
         g.drawLine(w-23.f,h*.5f-2,w-18.f,h*.5f+3,1.5f);
         g.drawLine(w-18.f,h*.5f+3,w-13.f,h*.5f-2,1.5f);
     }
     void fillTextEditorBackground(juce::Graphics& g,int w,int h,juce::TextEditor&) override {
-        g.setColour(well);g.fillRoundedRectangle(0,0,(float)w,(float)h,6);
+        g.setColour(palette.well);g.fillRoundedRectangle(0,0,(float)w,(float)h,6);
     }
     void drawTextEditorOutline(juce::Graphics& g,int w,int h,juce::TextEditor& e) override {
-        g.setColour(e.hasKeyboardFocus(true)?mint:line);
+        g.setColour(e.hasKeyboardFocus(true)?palette.mint:palette.line);
         g.drawRoundedRectangle(.5f,.5f,w-1.f,h-1.f,6,1);
     }
 };
@@ -80,6 +138,10 @@ class TabFocus : public Control {
     bool tabbed=false;
 public:
     using Control::Control;
+    const Palette& colours() const {
+        if(auto* look=dynamic_cast<const Look*>(&this->getLookAndFeel()))return look->palette;
+        return dark;
+    }
     bool showFocus() const {return tabbed&&this->hasKeyboardFocus(false);}
     void focusGained(juce::Component::FocusChangeType cause) override {
         tabbed=cause==juce::Component::focusChangedByTabKey;
@@ -105,12 +167,14 @@ using FocusButton=TabFocus<juce::TextButton>;
 class PartButton final : public FocusButton {
 public:
     void paintButton(juce::Graphics& g,bool over,bool down) override {
+        const auto& palette=colours();
         const bool on=getToggleState();
-        auto c=on?mint:ink;
+        auto c=on?palette.mint:palette.ink;
         const float x=28.f,y=getHeight()*.5f;
-        const auto fill=on?selectedFill:controlFill;
-        panel(g,getLocalBounds(),fill,
-              showFocus()?mint:(over||down)?muted:(on?mint.withAlpha(.7f):line));
+        const auto surface=on?palette.selectedFill:palette.controlFill;
+        const auto fill=down?surface.darker(.25f):over?surface.brighter(.1f):surface;
+        panel(g,getLocalBounds(),fill,on?palette.mint.withAlpha(.65f):palette.line,10);
+        if(showFocus())focusRing(g,getLocalBounds(),palette.sky);
         const auto name=getButtonText();
         {
             juce::Graphics::ScopedSaveState saved(g);
@@ -169,11 +233,11 @@ public:
                 }
             }
         }
-        performance::text(g,getLocalBounds().reduced(55,0),name,18,c,juce::Justification::centredLeft,on);
+        performance::text(g,getLocalBounds().withTrimmedLeft(54).withTrimmedRight(40),name,18,c,juce::Justification::centredLeft,on);
         auto dot=juce::Rectangle<float>(getWidth()-31.f,y-8,16,16);
-        g.setColour(on?mint:Colour(0xff607080));
+        g.setColour(on?palette.mint:palette.emptyPart);
         if(on){
-            g.fillEllipse(dot);g.setColour(well);
+            g.fillEllipse(dot);g.setColour(palette.well);
             auto a=dot.getCentreX();
             g.drawLine(a-4,y,a-1,y+3,1.7f);g.drawLine(a-1,y+3,a+4,y-3,1.7f);
         }else g.drawEllipse(dot,1);
@@ -232,7 +296,8 @@ public:
         return index<5?jam::GenerationSettings::toPosition(index,v):juce::Slider::valueToProportionOfLength(v);
     }
     void paint(juce::Graphics& g)override {
-        const auto c=!isEnabled()?muted:index<3?mint:index<5?amber:index<7?sky:lilac;
+        const auto& palette=colours();
+        const auto c=!isEnabled()?palette.muted:index<3?palette.mint:index<5?palette.amber:index<7?palette.sky:palette.lilac;
         const float x=getWidth()*.5f;
         const float r=juce::jmin(x-7,(getHeight()-31)*.5f,48.f);
         const float valueSize=juce::jlimit(14.f,20.f,std::round(r*.45f));
@@ -243,20 +308,21 @@ public:
             juce::Path p;p.addCentredArc(x,y,r,r,0,-a,end,true);g.setColour(col);
             g.strokePath(p,juce::PathStrokeType(3,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         };
-        arc(a,line);arc(angle,c);
-        g.setColour(well);g.fillEllipse(x-r+5,y-r+5,2*r-10,2*r-10);
+        arc(a,palette.track);arc(angle,c);
+        g.setColour(palette.well);g.fillEllipse(x-r+5,y-r+5,2*r-10,2*r-10);
         g.setColour(c);
         // Leave room for both the number and its unit on the smallest dial.
         const float pointer=index>=5&&r<33.f?r-2.f:r-6.f;
         g.drawLine(x+pointer*std::sin(angle),y-pointer*std::cos(angle),
                    x+(pointer-5)*std::sin(angle),y-(pointer-5)*std::cos(angle),2);
-        const auto valueColour=std::abs(getValue()-jam::dialSpec(index).initial)<.0001?ink:c;
+        const auto valueColour=std::abs(getValue()-jam::dialSpec(index).initial)<.0001?palette.ink:c;
         if(index==5){
             const auto db=jam::thresholdDbFS(jam::normaliseInputSensitivity(getValue()));
             text(g,{0,int(y)-16,getWidth(),19},juce::String(db,1),valueSize,valueColour,juce::Justification::centred);
-            text(g,{0,int(y)+2,getWidth(),15},"dBFS",r>40?14.f:12.f,muted,juce::Justification::centred);
-            g.setColour(detected?mint:line);
-            g.fillEllipse(x-3.5f,y+r-3.5f,7.f,7.f);
+            text(g,{0,int(y)+2,getWidth(),15},"dBFS",r>40?14.f:12.f,palette.muted,juce::Justification::centred);
+            g.setColour(detected?palette.mint:palette.track);
+            if(detected)g.fillEllipse(x-4,y+r-4,8,8);
+            else g.drawEllipse(x-3,y+r-3,6,6,1.5f);
         }else{
             juce::String v(getValue(),(index<4||index==6)?1:0);
             if(index==6)v+=" s";
@@ -267,11 +333,11 @@ public:
         auto label=getLocalBounds().removeFromBottom(20);
         if(index==7&&!isEnabled()){
             label.translate(-9,0);
-            padlock(g,x+15,getHeight()-11.f,muted,true);
+            padlock(g,x+15,getHeight()-11.f,palette.muted,true);
         }
         const float labelSize=juce::jlimit(13.f,16.f,std::floor(getWidth()*.175f));
-        text(g,label,getName(),labelSize,isEnabled()?ink:muted,juce::Justification::centred);
-        if(showFocus()) {g.setColour(c);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
+        text(g,label,getName(),labelSize,isEnabled()?palette.ink:palette.muted,juce::Justification::centred);
+        if(showFocus())focusRing(g,getLocalBounds(),palette.sky);
     }
 };
 
@@ -286,16 +352,24 @@ public:
     // Display silence without writing zero into the attached host parameter.
     double displayedLevel() const {return isEnabled()?getValue():0.;}
     void paint(juce::Graphics& g)override {
-        const float y=getHeight()*.5f-3;
-        auto length=getWidth()-22.f;
+        const auto& palette=colours();
+        const float y=getHeight()*.5f;
+        const auto length=getWidth()-22.f;
         const float pos=static_cast<float>(displayedLevel());
-        g.setColour(isEnabled()?line:line.withAlpha(.55f));g.fillRoundedRectangle(11,y-3,length,6,3);
-        if(pos>0.f){g.setColour(input?mint:amber);g.fillRoundedRectangle(11,y-3,length*pos,6,3);}
-        g.setColour(muted.withAlpha(isEnabled()?.65f:.32f));
-        for(int i=0;i<=10;++i)g.fillRect(juce::roundToInt(11+length*i*.1f),int(y)+10,1,i%5==0?7:4);
-        g.setColour(isEnabled()?ink:Colour(0xff8496ab));g.fillRoundedRectangle(length*pos,y-13,22,26,5);
-        g.setColour(line);g.fillRect(int(10+length*pos),int(y)-12,2,24);
-        if(showFocus()){g.setColour(mint);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1),5,1);}
+        g.setColour(isEnabled()?palette.track:palette.line);
+        g.fillRoundedRectangle(11,y-2.5f,length,5,2.5f);
+        if(pos>0.f){g.setColour(input?palette.inputBar:palette.aiBar);g.fillRoundedRectangle(11,y-2.5f,length*pos,5,2.5f);}
+        const float thumbX=11+length*pos;
+        const float radius=(isEnabled()&&isMouseButtonDown())?9.f:11.f;
+        g.setColour(juce::Colours::black.withAlpha(.32f));
+        g.fillEllipse(thumbX-radius,y-radius+1,2*radius,2*radius);
+        g.setColour(isEnabled()?palette.thumb:palette.track);
+        g.fillEllipse(thumbX-radius,y-radius,2*radius,2*radius);
+        if(isEnabled()){
+            g.setColour(palette.thumbEdge);
+            g.drawEllipse(thumbX-radius+.5f,y-radius+.5f,2*radius-1,2*radius-1,1.f);
+        }
+        if(showFocus())focusRing(g,getLocalBounds(),palette.sky);
     }
 };
 
@@ -304,7 +378,10 @@ class PeakMeters final : public FocusButton {
     static constexpr int silent=floorDb*10-1;
     std::array<int,2> db{{silent,silent}};
     int sensitivity=jam::defaultInputSensitivity;
-    int barWidth() const {return juce::jmax(1,getWidth()-69);}
+    Rect toggleBounds() const {
+        return getLocalBounds().removeFromRight(36).withSizeKeepingCentre(36,36);
+    }
+    int barWidth() const {return juce::jmax(1,toggleBounds().getX()-77);}
     int markerX() const {return 24+juce::roundToInt(barWidth()*(threshold()-floorDb)/-floorDb);}
     // Keep the entire pointer sequence on the handle, away from the meter toggle.
     struct ThresholdHandle final : juce::Component {
@@ -335,7 +412,7 @@ class PeakMeters final : public FocusButton {
             dial.setValue(jam::defaultInputSensitivity,juce::sendNotificationSync);
         }
     } handle;
-    void placeHandle(){handle.setBounds(markerX()-6,(getHeight()-60)/2-2,13,22);}
+    void placeHandle(){handle.setBounds(markerX()-12,(getHeight()-60)/2-3,25,24);}
 public:
     explicit PeakMeters(juce::Slider& dial):FocusButton("Level meters"),handle(*this,dial){
         setInterceptsMouseClicks(true,true);
@@ -343,7 +420,12 @@ public:
         setComponentID("Level meters");
         setClickingTogglesState(true);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
-        setDescription("Drag the input threshold or double-click it to reset. Click elsewhere to toggle meters.");
+        setDescription("Toggle level meters. Drag the IN marker to adjust sensitivity or double-click it to reset.");
+    }
+    bool hitTest(int x,int y) override {
+        // The readout between the marker and toggle is passive.
+        return !getToggleState() || toggleBounds().contains(x,y)
+            || (handle.dial.isEnabled() && handle.getBounds().contains(x,y));
     }
     void resized() override {FocusButton::resized();placeHandle();}
     void endDrag(){handle.gesture.reset();}
@@ -357,41 +439,53 @@ public:
         if(next!=db){db=next;repaint();}
     }
     void paintButton(juce::Graphics& g,bool over,bool down)override {
+        const auto& palette=colours();
+        const auto button=toggleBounds();
+        const auto surface=getToggleState()?palette.selectedFill:palette.controlFill;
+        panel(g,button,down?surface.darker(.25f):over?surface.brighter(.15f):surface,palette.line,9);
+        if(showFocus())focusRing(g,button,palette.sky);
+        const float centreX=button.getCentreX(),centreY=button.getCentreY();
+        g.setColour(getToggleState()?palette.mint:palette.muted);
+        float barX=centreX-10.5f;
+        for(float height:{8.f,15.f,10.f,17.f}){
+            g.fillRoundedRectangle(barX,centreY+8-height,3,height,1.5f);
+            barX+=6;
+        }
         if(!getToggleState()){
-            const float x=getWidth()*.5f,y=getHeight()*.5f;
-            auto colour=over||down||showFocus()?ink:Colour(0xff91a2b4);
-            g.setColour(colour);
-            int k=0;
-            for(float height:{8.f,15.f,10.f,17.f})
-                g.fillRoundedRectangle(x-10.5f+6*k++,y+8-height,3,height,1.5f);
-            g.setColour(transportWell);g.drawLine(x-10,y-10,x+10,y+10,5);
-            g.setColour(colour);g.drawLine(x-10,y-10,x+10,y+10,1.8f);
+            performance::text(g,getLocalBounds().withTrimmedRight(44),"Meters off",16,palette.muted,juce::Justification::centred);
+            g.setColour(surface);g.drawLine(centreX-10,centreY-10,centreX+10,centreY+10,5);
+            g.setColour(palette.ink);g.drawLine(centreX-10,centreY-10,centreX+10,centreY+10,1.8f);
             return;
         }
         const int width=barWidth();
         const int y=(getHeight()-60)/2;
         for(int i=0;i<2;++i){
-            auto colour=i?amber:mint;auto top=y+i*22;
+            auto colour=i?palette.amber:palette.mint;auto top=y+i*22;
             performance::text(g,{0,top,23,18},i?"AI":"IN",14,colour,juce::Justification::centredLeft,true);
             const int bars=db[i]==silent?0:juce::jmax(1,(db[i]-floorDb*10)/20);
             for(int k=0;k<40;++k){
                 int x=k*width/40;
-                g.setColour(k<bars?(k>=38?coral:colour):Colour(0xff293440));
+                g.setColour(k<bars?(k>=38?palette.coral:(i?palette.aiBar:palette.inputBar)):palette.meterRest);
                 g.fillRect(24+x,top+3,juce::jmax(1,(k+1)*width/40-x-2),12);
             }
             if(i==0){
                 // Reference for the RMS detector. The bars remain peak meters.
                 const int x=markerX(),half=handle.gesture?2:1;
                 // A dark edge keeps the grab point visible over lit segments.
-                g.setColour(transportWell);g.fillRect(x-half-1,top,half*2+2,18);
+                g.setColour(palette.transportWell);g.fillRect(x-half-1,top,half*2+2,18);
                 g.fillRect(x-6,top-3,12,7);
-                g.setColour(sky);g.fillRect(x-half,top,half*2,18);
+                g.setColour(palette.sky);g.fillRect(x-half,top,half*2,18);
                 g.fillRoundedRectangle(float(x-5),float(top-2),10.f,5.f,1.5f);
             }
             performance::text(g,{width+25,top,44,18},db[i]==silent?juce::String::fromUTF8("-\xe2\x88\x9e"):juce::String(db[i]*.1,1),
-                 15,db[i]>=0?coral:colour,juce::Justification::centredRight);
+                 15,db[i]>=0?palette.coral:colour,juce::Justification::centredRight);
         }
-        for(int k=0;k<=4;++k)performance::text(g,{9+k*width/4,y+42,30,16},juce::String(floorDb+k*20),13,muted,juce::Justification::centred);
+        if(handle.gesture){
+            performance::text(g,{24,y+42,width,18},"IN  "+juce::String(threshold(),1)+" dBFS",15,palette.sky,juce::Justification::centred,true);
+        }else{
+            for(int tick=0;tick<=4;++tick)
+                performance::text(g,{9+tick*width/4,y+42,30,16},juce::String(floorDb+tick*20),13,palette.muted,juce::Justification::centred);
+        }
     }
 };
 }
@@ -399,24 +493,53 @@ public:
 namespace performance {
 class Action final : public FocusButton {
 public:
-    enum Kind { link, transport, mute, compact, diagnostics, tab, gear, reset, resizePrompt, dismiss };
+    enum Kind { link, transport, mute, compact, diagnostics, tab, gear, reset, resizePrompt, dismiss, appearance };
     const Kind kind;
+    static constexpr int diagnosticInset=10, pulseWidth=26, chevronWidth=13;
+    int diagnosticWidth() const {
+        const auto font=juce::Font(juce::FontOptions(15.f));
+        const int labelWidth=static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(font,getButtonText())));
+        return labelWidth+2*diagnosticInset+pulseWidth+chevronWidth+4;
+    }
     bool stopping=false;
-    Colour tone=muted;
+    Colour tone=dark.muted;
     explicit Action(const juce::String& s,Kind k=link):FocusButton(s),kind(k){setComponentID(s);}
     void colour(Colour next){if(next!=tone){tone=next;repaint();}}
     void paintButton(juce::Graphics& g,bool over,bool down)override {
+        const auto& palette=colours();
         auto r=getLocalBounds();
         bool on=getToggleState();
-        Colour c=on&&kind!=diagnostics?mint:tone;
-        if(over||down)c=c.brighter(.3f);
-        if(!isEnabled())c=muted.withAlpha(.58f);
-        if(kind==mute){
+        Colour c=kind==diagnostics||kind==mute?tone:on?palette.mint:palette.muted;
+        if(down)c=c.darker(.22f);
+        else if(over)c=c.interpolatedWith(palette.ink,.32f);
+        if(!isEnabled())c=palette.muted.withAlpha(.58f);
+        if(kind==appearance){
+            const float x=r.getCentreX(),y=r.getCentreY();
+            const auto fill=down?palette.line:over?palette.controlFill:palette.base;
+            g.setColour(fill);
+            g.fillEllipse(x-17,y-17,34,34);
+            if(on){
+                juce::Path moon;
+                moon.startNewSubPath(x+9,y+2);
+                moon.cubicTo(x+6,y+13,x-10,y+10,x-10,y);
+                moon.cubicTo(x-10,y-6,x-5,y-10,x+1,y-10);
+                moon.cubicTo(x-5,y-3,x+2,y+5,x+9,y+2);
+                g.setColour(palette.lilac);
+                g.fillPath(moon);
+            }else{
+                g.setColour(palette.amber);
+                g.drawEllipse(x-5,y-5,10,10,1.8f);
+                for(int i=0;i<8;++i){
+                    const float a=i*juce::MathConstants<float>::pi/4;
+                    g.drawLine(x+8*std::cos(a),y+8*std::sin(a),x+11*std::cos(a),y+11*std::sin(a),1.8f);
+                }
+            }
+        }else if(kind==mute){
             const float x=getWidth()*.5f,y=getHeight()*.5f;
-            const auto colour=on?coral:tone;
-            auto fill=on?stopFill:controlFill;
-            panel(g,r,over||down?fill.brighter(.12f):fill,
-                  showFocus()||over?colour:on?coral.withAlpha(.56f):line,6);
+            const auto colour=on?palette.coral:tone;
+            auto fill=on?palette.stopFill:palette.controlFill;
+            panel(g,r,down?fill.darker(.25f):over?fill.brighter(.12f):fill,
+                  over?colour:on?palette.coral.withAlpha(.56f):palette.line,9);
             g.setColour(colour);
             juce::Path speaker;
             speaker.startNewSubPath(x-9,y-3);
@@ -434,11 +557,15 @@ public:
                 g.strokePath(waves,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
             }
         }else if(kind==tab){
-            if(on){g.setColour(mint);g.fillRect(r.removeFromBottom(2));}
-            performance::text(g,r,getButtonText(),17,on?ink:c,juce::Justification::centred,on);
+            if(on||over||down){
+                const Colour fill=on?palette.tabFill:palette.controlFill;
+                g.setColour(down?fill.darker(.2f):fill);
+                g.fillRoundedRectangle(r.toFloat(),8);
+            }
+            performance::text(g,r,getButtonText(),17,on?palette.tabText:palette.muted,juce::Justification::centred,on);
         }else if(kind==dismiss||kind==resizePrompt){
             const float x=r.getCentreX(),y=r.getCentreY();
-            if(over||down)panel(g,r,line,line,5);
+            if(over||down)panel(g,r,palette.line,palette.line,5);
             g.setColour(c);
             g.drawLine(x-6,y+6,x+6,y-6,1.6f);
             if(kind==dismiss)g.drawLine(x-6,y-6,x+6,y+6,1.6f);
@@ -469,10 +596,10 @@ public:
             }
             performance::text(g,r.withTrimmedLeft(26),getButtonText(),15,c);
         }else if(kind==transport){
-            Colour fill=stopping?stopFill:mint;
-            if(!isEnabled())fill=line;
-            panel(g,r,(over||down)?fill.brighter(.13f):fill,stopping?coral.withAlpha(.6f):fill);
-            c=isEnabled()?(stopping?coral:well):muted;
+            Colour fill=stopping?palette.stopFill:palette.startFill;
+            if(!isEnabled())fill=palette.line;
+            panel(g,r,down?fill.darker(.22f):over?fill.brighter(.13f):fill,stopping?palette.coral.withAlpha(.6f):fill,13);
+            c=isEnabled()?(stopping?palette.coral:palette.well):palette.muted;
             auto label=getButtonText();
             if(label=="Stop"||label=="Start"||label=="Cancel"){
                 float x=getWidth()*.5f-(label=="Cancel"?33:28),y=getHeight()*.5f;
@@ -483,27 +610,32 @@ public:
             }
             performance::text(g,r,label,18,c,juce::Justification::centred,true);
         }else{
-            if(kind==compact||over||down)
-                panel(g,r,on?selectedFill:controlFill,on?mint.withAlpha(.65f):line,5);
+            if(kind==compact||over||down){
+                const auto fill=on?palette.selectedFill:palette.controlFill;
+                panel(g,r,down?fill.darker(.25f):over?fill.brighter(.12f):fill,on?palette.mint.withAlpha(.65f):palette.line,8);
+            }
+            if(kind==compact&&on){
+                const float y=r.getCentreY();
+                g.setColour(c);
+                g.drawLine(10,y,13,y+3,1.8f);
+                g.drawLine(13,y+3,20,y-4,1.8f);
+                r.removeFromLeft(16);
+            }
             if(kind==diagnostics){
-                const int contentWidth=juce::jmin(r.getWidth(),int(juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(15.f)),getButtonText()))+54);
-                r=r.withTrimmedLeft(r.getWidth()-contentWidth);
-                const auto x=r.getX()+6.f,y=getHeight()*.5f;
+                r.reduce(diagnosticInset,0);
+                const auto x=r.getX()+1.f,y=getHeight()*.5f;
                 juce::Path pulse;
                 pulse.startNewSubPath(x,y);pulse.lineTo(x+4,y);pulse.lineTo(x+7,y-6);
                 pulse.lineTo(x+11,y+6);pulse.lineTo(x+14,y);pulse.lineTo(x+18,y);
                 g.setColour(c);g.strokePath(pulse,juce::PathStrokeType(1.6f));
-                r.removeFromLeft(26);
-                const float end=r.getRight()-5.f;
+                r.removeFromLeft(pulseWidth);
+                const float end=r.getRight()-1.f;
                 g.drawLine(end-4,y-4,end,y,1.4f);g.drawLine(end,y,end-4,y+4,1.4f);
-                r.removeFromRight(13);
-            }
-            performance::text(g,r.reduced(3,0),getButtonText(),15,c,juce::Justification::centred,kind==compact);
+                r.removeFromRight(chevronWidth);
+            }else r.reduce(3,0);
+            performance::text(g,r,getButtonText(),15,c,juce::Justification::centred,kind==compact);
         }
-        if(showFocus()&&kind!=mute){
-            g.setColour(kind==transport&&!stopping?well:mint);
-            g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2),4,1);
-        }
+        if(showFocus())focusRing(g,getLocalBounds(),kind==transport&&!stopping?palette.well:palette.sky);
     }
 };
 }

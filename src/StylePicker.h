@@ -149,6 +149,10 @@ public:
         refresh();
     }
     juce::String currentName() const {if(auto* e=selected())return e->name;return "Custom";}
+    void applyColours(juce::Colour text,juce::Colour placeholder) {
+        name.applyColourToAllText(text);
+        name.setTextToShowWhenEmpty("Preset name",placeholder);
+    }
     void cancelNaming(){if(naming)nameMode(false);}
     void syncPrompt(){
         if(auto* e=selected();e&&e->prompt!=prompt.getText())

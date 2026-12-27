@@ -33,10 +33,11 @@ Send AI Jam’s output to your monitor or master, keeping it out of the effect�
 
 | Control | What it does |
 |---|---|
+| **Appearance** | Select the sun next to AI Jam for light mode or the moon for dark mode. New VST3 and Standalone windows use the last appearance saved on this device. |
 | **Model** | Select the Q8 or F16 model file in the top right. |
 | **Style / Prompt** | Pick a preset or describe the feel and instrumentation you want. Use the arrows in the prompt field to expand or collapse it. |
 | **Parts** | Select Bass, Drums, or Other. New settings start with **Drums only**. Turn them all off for automatic part selection. |
-| **IN / AI** | Check **IN** before pressing **Start** to see whether audio is reaching AI Jam. Drag the blue line on **IN** in either view to adjust sensitivity. Double-click the line to reset to −60 dBFS. Click elsewhere on the meters to stop peak measurement and hide the levels. Click the centre icon to resume. Volume and recording are unaffected. |
+| **IN / AI** | Check **IN** before pressing **Start** to see whether audio is reaching AI Jam. Drag the blue line on **IN** in either view to adjust sensitivity. Double-click the line to reset to −60 dBFS. The threshold appears in dBFS as you drag. Use the button at the right of the meters to toggle the display and peak measurement. Volume and recording are unaffected. |
 | **AI accompaniment / Original input** | Set the accompaniment and original input levels independently. |
 | **Parameters → Trim** | Fine-tune playback timing. Negative values play the accompaniment earlier, positive values later. |
 

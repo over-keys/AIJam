@@ -239,14 +239,14 @@ void run(){
     for(float ms:{34.f,45.f}){
         engine.meanMs=ms;
         ui.refreshStatus();
-        require(control<juce::Label>(*editor,"Status").findColour(juce::Label::textColourId)==performance::mint,"green live");
-        require(health.tone==(ms<40?performance::amber:performance::coral),"footer load colour");
+        require(control<juce::Label>(*editor,"Status").findColour(juce::Label::textColourId)==performance::dark.mint,"green live");
+        require(health.tone==(ms<40?performance::dark.amber:performance::dark.coral),"footer load colour");
     }
     engine.meanMs=oldMean;engine.gapEvents=1;engine.late=2;engine.clipped=3;ui.refreshStatus();
-    require(health.tone==performance::mint&&health.getButtonText().startsWith("Stable"),"past errors do not change load");
+    require(health.tone==performance::dark.mint&&health.getButtonText().startsWith("Stable"),"past errors do not change load");
     click("Diagnostics");
     for(auto* field:{"Gaps","Late","Clips"})
-        require(control<juce::Label>(*editor,field).findColour(juce::Label::textColourId)==performance::amber,"diagnostic highlight");
+        require(control<juce::Label>(*editor,field).findColour(juce::Label::textColourId)==performance::dark.amber,"diagnostic highlight");
     snapshot(*editor,"history");click("Close diagnostics");
     engine.gapEvents=0;engine.late=0;engine.clipped=0;
     click("Model");

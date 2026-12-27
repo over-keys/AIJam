@@ -213,12 +213,12 @@ class MainComponent final : public juce::Component, public performance::Host,
         else if(r==S::sizeLimit)text="WAV size limit - recording saved";
         else if(r==S::ioError)text="Recording error - check file";
         const bool warn=recordingError.isNotEmpty()||r==S::overflow||r==S::sizeLimit||r==S::ioError;
-        const auto colour=recording||warn?performance::amber:performance::muted;
+        const auto colour=recording||warn?look.palette.amber:look.palette.muted;
         if(recordingStatus.findColour(juce::Label::textColourId)!=colour)recordingStatus.setColour(juce::Label::textColourId,colour);
         recordingStatus.setText(text,juce::dontSendNotification);
         recordingStatus.setVisible(!configuring&&text.isNotEmpty());
         deviceName.setVisible(!configuring&&text.isEmpty());
-        const auto buttonColour=recording?juce::Colour(0xffb94c54):performance::controlFill;
+        const auto buttonColour=recording?look.palette.recording:look.palette.controlFill;
         if(recordMix.findColour(juce::TextButton::buttonColourId)!=buttonColour)recordMix.setColour(juce::TextButton::buttonColourId,buttonColour);
     }
     void toggleRecording() {
@@ -341,7 +341,6 @@ public:
         for(auto* c:std::initializer_list<juce::Component*>{&deviceName,&audio,&recordMix,&showRecording,&recordingStatus})
             addAndMakeVisible(c);
         deviceName.setComponentID("Device name");
-        deviceName.setColour(juce::Label::textColourId,performance::muted);
         deviceName.setMinimumHorizontalScale(1.f);
         recordingStatus.setComponentID("Recording status");
         recordingStatus.setMinimumHorizontalScale(.85f);
@@ -352,7 +351,7 @@ public:
         showRecording.setDescription("Show the last WAV file.");
         recordMix.onClick=[this]{toggleRecording();};
         showRecording.onClick=[this]{if(lastRecording.existsAsFile())lastRecording.revealToUser();};
-        panel=std::make_unique<PerformanceEditor>(*this);
+        panel=std::make_unique<PerformanceEditor>(*this,look);
         addAndMakeVisible(*panel);
         setSize(PerformanceEditor::defaultWidth,PerformanceEditor::defaultHeight+60);
     }
@@ -367,12 +366,15 @@ public:
         if(configuring&&k==juce::KeyPress::escapeKey){closeSettings();return true;}
         return false;
     }
+    void lookAndFeelChanged() override {
+        deviceName.setColour(juce::Label::textColourId,look.palette.muted);
+    }
     void paint(juce::Graphics& g) override {
         using namespace performance;
-        g.fillAll(base);
+        g.fillAll(look.palette.base);
         if(configuring){
-            text(g,{22,10,getWidth()-140,38},"Audio",23,ink,juce::Justification::centredLeft,true);
-            g.setColour(line);g.fillRect(0,57,getWidth(),1);
+            text(g,{22,10,getWidth()-140,38},"Audio",23,look.palette.ink,juce::Justification::centredLeft,true);
+            g.setColour(look.palette.line);g.fillRect(0,57,getWidth(),1);
         }
     }
     void resized() override {

@@ -14,10 +14,12 @@ template<class T> T& control(juce::Component& editor,const char* id) {
 }
 void checkThresholdDrag(juce::Component& editor,juce::Slider& dial){
     auto& meter=control<performance::PeakMeters>(editor,"Level meters");
-    const int width=meter.getWidth()-69, x=24+juce::roundToInt(width*.25), y=(meter.getHeight()-60)/2+9;
+    const int width=meter.getWidth()-113, x=24+juce::roundToInt(width*.25), y=(meter.getHeight()-60)/2+9;
     auto* handle=meter.getComponentAt(x,y);
-    require(handle&&handle!=&meter&&meter.getComponentAt(x+6,y)==handle&&
-            meter.getComponentAt(x+7,y)==&meter&&meter.getComponentAt(x,y+22)==&meter,"IN marker hit area");
+    require(handle && handle!=&meter && meter.getComponentAt(x-12,y)==handle &&
+            meter.getComponentAt(x+12,y)==handle,"IN marker hit area");
+    require(!meter.getComponentAt(x+13,y) && !meter.getComponentAt(x,y+22),"meter bars do not toggle metering");
+    require(meter.getComponentAt(meter.getWidth()-18,meter.getHeight()/2)==&meter,"meter toggle target");
     const auto time=juce::Time::getCurrentTime();
     const juce::MouseEvent down(juce::Desktop::getInstance().getMainMouseSource(),{6,11},
         juce::ModifierKeys::leftButtonModifier,0,0,0,0,0,handle,handle,time,{6,11},time,1,false);

@@ -51,10 +51,10 @@ inline DialSpec dialSpec(size_t i) {
         const auto& s = generationSpecs[i];
         const auto d = double(s.divisor);
         constexpr const char* names[] = {"Style","Audio","Role","Temperature","Top-K"};
-        return {i < 3 ? "GUIDANCE" : "SAMPLING", names[i], s.min/d, s.max/d, s.step/d, s.initial/d};
+        return {i < 3 ? "Guidance" : "Sampling", names[i], s.min/d, s.max/d, s.step/d, s.initial/d};
     }
-    if (i == 5) return {"INPUT","Sensitivity",minInputSensitivity,maxInputSensitivity,1,defaultInputSensitivity};
-    if (i == 6) return {"INPUT","Silence",1,10,0.1,defaultSilenceSeconds};
-    return {"TIMING","Trim",-80,80,1,0};
+    if (i == 5) return {"Input","Sensitivity",minInputSensitivity,maxInputSensitivity,1,defaultInputSensitivity};
+    if (i == 6) return {"Input","Silence",1,10,0.1,defaultSilenceSeconds};
+    return {"Timing","Trim",-80,80,1,0};
 }
 }
